@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import market, research, system, user
+from app.api import auth, market, research, system, user
 from app.config import get_settings
 from app.db import SessionLocal
 from app.ingestion.pipeline import is_seeded, refresh_real, seed
@@ -54,10 +54,10 @@ def _refresh_in_background(settings) -> None:
 
 app = FastAPI(title="Financial Intelligence Platform API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
-app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origin_list, allow_methods=["*"],
-                   allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origin_list, allow_credentials=True,
+                   allow_methods=["*"], allow_headers=["*"])
 
-for r in (system.router, market.router, research.router, user.router):
+for r in (system.router, market.router, research.router, user.router, auth.router):
     app.include_router(r, prefix="/api")
 
 

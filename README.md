@@ -77,6 +77,41 @@ Useful shortcuts: `Ctrl K` / `⌘K` or `/` opens global search (instruments, ind
 | **Real estate** | 14 Czech regions: price/m², rent/m², gross yield, yield vs. mortgage rate, price-to-income, payment-to-wage, quarterly history since 2016, and the datasets needed to make each metric real. |
 | **Workspace** | Saved comparisons, watchlists and research notes, plus a clearly marked *Planned / not yet available* roadmap. |
 | **Data & sources** | Sources, freshness, licence notes, ingestion log, optional providers, demo reset. |
+| **Account** | Google OAuth profile, personal preferences, data export to JSON, and account deletion. |
+
+## Google OAuth Authentication & User Accounts
+
+TS Financial Intelligence supports personal accounts authenticated **exclusively via Google OAuth 2.0 / OpenID Connect**.
+
+* **User Data Isolation:** Authenticated users own their watchlists, saved comparisons, research notes, and dashboard preferences. Data is strictly isolated across tenants with backend ownership checks.
+* **Unauthenticated Demo Mode:** Guests can explore the system with simulated starter data (`user_id is NULL`). Existing demo workflows are preserved.
+* **Account Hub (`/account`):** View Google profile details (name, email, verification status, avatar), manage persisted preferences (display currency CZK/EUR/USD, region Czechia/Europe/Global, default landing page, default timeframe, chart type), export personal data to JSON, and permanently delete accounts with full cascade cleanup.
+
+### Google Cloud OAuth Configuration
+
+To enable live Google Sign-In:
+
+1. Go to the [Google Cloud Console](https://console.cloud.google.com/) and select or create your project.
+2. Navigate to **APIs & Services > Credentials**.
+3. Configure the **OAuth consent screen** (User Type: External, Scopes: `openid`, `profile`, `email`).
+4. Click **Create Credentials > OAuth Client ID**:
+   * **Application type**: Web application
+   * **Name**: `TS Financial Intelligence`
+   * **Authorized JavaScript origins**:
+     * `http://localhost:5173`
+   * **Authorized redirect URIs**:
+     * `http://localhost:5173/auth/callback`
+     * `http://localhost:8000/api/auth/google/callback`
+5. Copy your **Client ID** and **Client Secret** into `backend/.env`:
+   ```bash
+   GOOGLE_CLIENT_ID="your-client-id.apps.googleusercontent.com"
+   GOOGLE_CLIENT_SECRET="your-client-secret"
+   GOOGLE_REDIRECT_URI="http://localhost:5173/auth/callback"
+   SESSION_SECRET_KEY="generate-a-strong-secret-key"
+   ```
+6. Restart the backend (`make dev` or `uvicorn`). The login modal and `/account` will immediately recognize the configured credentials.
+
+> **Development Mode:** When `ENABLE_DEV_AUTH=true` is set in `backend/.env` (default in development), you can also sign in instantly using simulated local test accounts (e.g., Alex Mercer or Elena Rostova) to test data isolation, preferences, export, and account deletion without active Google Cloud credentials.
 
 ## Tests and checks
 

@@ -359,3 +359,85 @@ export interface SearchResult {
   sub: string;
   href: string;
 }
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  email_verified: boolean;
+  name: string;
+  picture: string | null;
+  created_at: string | null;
+  last_login_at: string | null;
+  provider: "google";
+}
+
+export interface UserPreferences {
+  display_currency: "CZK" | "EUR" | "USD";
+  preferred_region: "Czechia" | "Europe" | "Global";
+  default_landing_page: string;
+  default_timeframe: "1D" | "1W" | "1M" | "3M" | "6M" | "YTD" | "1Y" | "3Y" | "5Y" | "MAX";
+  chart_style: "line" | "area" | "candles" | "bars";
+  dashboard_layout: string[];
+  updated_at: string | null;
+}
+
+export interface AuthConfig {
+  google_configured: boolean;
+  google_client_id: string | null;
+  redirect_uri: string;
+  dev_auth_enabled: boolean;
+}
+
+export interface AuthMeResponse {
+  authenticated: boolean;
+  user: UserProfile | null;
+  preferences: UserPreferences | null;
+}
+
+export interface AccountDetail {
+  profile: UserProfile;
+  preferences: UserPreferences;
+  counts: {
+    watchlists: number;
+    comparisons: number;
+    notes: number;
+  };
+  provider: {
+    name: string;
+    type: string;
+    email_verified: boolean;
+  };
+}
+
+export interface UserDataExport {
+  version: string;
+  exported_at: string;
+  user: UserProfile;
+  preferences: UserPreferences;
+  watchlists: {
+    id: number;
+    name: string;
+    position: number;
+    created_at: string | null;
+    items: {
+      instrument_id: string;
+      position: number;
+      added_at: string | null;
+    }[];
+  }[];
+  saved_comparisons: {
+    id: number;
+    name: string;
+    instrument_ids: string[];
+    range: string;
+    created_at: string | null;
+  }[];
+  research_notes: {
+    id: number;
+    instrument_id: string | null;
+    title: string;
+    body: string;
+    created_at: string | null;
+    updated_at: string | null;
+  }[];
+}

@@ -1,6 +1,7 @@
 import type { CompareOptions,
-  CalendarEvent, Comparison, Dashboard, History, Indicator, InstrumentDetail, InstrumentSummary, Meta, NewsItem,
-  Note, RealEstateOverview, RegionDetail, SavedComparison, SearchResult, Watchlist,
+  AccountDetail, AuthConfig, AuthMeResponse, CalendarEvent, Comparison, Dashboard, History, Indicator,
+  InstrumentDetail, InstrumentSummary, Meta, NewsItem, Note, RealEstateOverview, RegionDetail, SavedComparison,
+  SearchResult, UserDataExport, UserPreferences, UserProfile, Watchlist,
 } from "./types";
 
 export class ApiError extends Error {
@@ -16,6 +17,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     res = await fetch(`/api${path}`, {
       ...init,
+      credentials: "include",
       headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     });
   } catch {
@@ -95,4 +97,21 @@ export const api = {
     request<Note>(`/workspace/notes/${id}`, { method: "PUT", body: json(n) }),
   deleteNote: (id: number) => request<void>(`/workspace/notes/${id}`, { method: "DELETE" }),
   resetDemo: () => request<{ status: string }>("/demo/reset", { method: "POST" }),
+
+  authConfig: () => request<AuthConfig>("/auth/config"),
+  authGoogleUrl: (returnTo = "/") =>
+    request<{ url: string; state: string }>(`/auth/google/url?return_to=${encodeURIComponent(returnTo)}`),
+  authGoogleCallback: (code: string, state?: string | null) =>
+    request<{ user: UserProfile; preferences: UserPreferences; session_token: string; return_to: string }>(
+      "/auth/google/callback", { method: "POST", body: json({ code, state }) }),
+  authDevLogin: (data?: { email?: string; name?: string; picture?: string | null }) =>
+    request<{ user: UserProfile; preferences: UserPreferences; session_token: string }>(
+      "/auth/dev-login", { method: "POST", body: json(data ?? {}) }),
+  authMe: () => request<AuthMeResponse>("/auth/me"),
+  authLogout: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
+  account: () => request<AccountDetail>("/account"),
+  updatePreferences: (p: Partial<UserPreferences>) =>
+    request<UserPreferences>("/account/preferences", { method: "PATCH", body: json(p) }),
+  exportAccountData: () => request<UserDataExport>("/account/export"),
+  deleteAccount: () => request<void>("/account", { method: "DELETE" }),
 };

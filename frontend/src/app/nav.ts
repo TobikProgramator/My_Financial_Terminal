@@ -1,5 +1,5 @@
 import {
-  Building2, CalendarDays, Compass, Database, GitCompareArrows, LayoutDashboard, Newspaper, Star, Table2,
+  Building2, CalendarDays, Compass, Database, GitCompareArrows, LayoutDashboard, Newspaper, Star, Table2, User,
 } from "lucide-react";
 
 /** One navigation config for the sidebar, the mobile tab bar and its "More" sheet. */
@@ -15,7 +15,8 @@ export const NAV = [
 ] as const;
 
 export const DATA_NAV = { to: "/data", label: "Data & sources", icon: Database } as const;
+export const ACCOUNT_NAV = { to: "/account", label: "Account & preferences", icon: User } as const;
 
 /** The first entries appear as mobile tabs; the rest live under "More". */
 export const MOBILE_TABS = NAV.slice(0, 4);
-export const MOBILE_MORE = [...NAV.slice(4), DATA_NAV];
+export const MOBILE_MORE = [...NAV.slice(4), DATA_NAV, ACCOUNT_NAV];

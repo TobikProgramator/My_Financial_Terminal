@@ -27,6 +27,8 @@ export const useRegion = (id: string | null) =>
 export const useWatchlists = () => useQuery({ queryKey: ["watchlists"], queryFn: api.watchlists });
 export const useComparisons = () => useQuery({ queryKey: ["comparisons"], queryFn: api.comparisons });
 export const useNotes = () => useQuery({ queryKey: ["notes"], queryFn: api.notes });
+export const useAuthConfig = () => useQuery({ queryKey: ["auth-config"], queryFn: api.authConfig, staleTime: Infinity });
+export const useAccount = () => useQuery({ queryKey: ["account"], queryFn: api.account, retry: false });
 
 /** Mutation helper that refreshes the given query keys on success. */
 export function useInvalidatingMutation<A, R>(fn: (a: A) => Promise<R>, keys: string[][]) {
