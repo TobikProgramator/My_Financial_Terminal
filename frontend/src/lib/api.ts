@@ -1,0 +1,93 @@
+import type {
+  CalendarEvent, Comparison, Dashboard, History, Indicator, InstrumentDetail, InstrumentSummary, Meta, NewsItem,
+  Note, RealEstateOverview, RegionDetail, SavedComparison, SearchResult, Watchlist,
+} from "./types";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    });
+  } catch {
+    throw new ApiError(0, "The API server is not reachable. Start the backend (see README) and retry.");
+  }
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  let body: unknown = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    /* non-JSON error body (e.g. proxy error page) */
+  }
+  if (!res.ok) {
+    const detail = (body as { detail?: unknown } | null)?.detail;
+    const msg = typeof detail === "string" ? detail
+      : res.status >= 500 && !body ? "The API server is not reachable. Start the backend (see README) and retry."
+      : `Request failed (${res.status})`;
+    throw new ApiError(res.status, msg);
+  }
+  return body as T;
+}
+
+const json = (b: unknown) => JSON.stringify(b);
+
+export const api = {
+  meta: () => request<Meta>("/meta"),
+  dashboard: () => request<Dashboard>("/dashboard"),
+  instruments: (p: { q?: string; asset_class?: string; region?: string; sort?: string; order?: string } = {}) => {
+    const qs = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]);
+    return request<{ items: InstrumentSummary[]; asset_classes: Record<string, string> }>(`/instruments?${qs}`);
+  },
+  instrument: (id: string) => request<InstrumentDetail>(`/instruments/${encodeURIComponent(id)}`),
+  history: (id: string, range: string) =>
+    request<History>(`/instruments/${encodeURIComponent(id)}/history?range=${range}`),
+  compare: (ids: string[], range: string) =>
+    request<Comparison>(`/compare?ids=${ids.map(encodeURIComponent).join(",")}&range=${range}`),
+  news: (p: { category?: string; instrument?: string } = {}) => {
+    const qs = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]);
+    return request<{ items: NewsItem[] }>(`/news?${qs}`);
+  },
+  newsItem: (id: string) => request<NewsItem>(`/news/${id}`),
+  indicators: () => request<{ items: Indicator[] }>("/indicators"),
+  indicator: (id: string) => request<Indicator>(`/indicators/${id}`),
+  calendar: (p: { start?: string; end?: string; region?: string; min_importance?: number } = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(p).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]));
+    return request<{ as_of: string; start: string; end: string; events: CalendarEvent[] }>(`/calendar?${qs}`);
+  },
+  realEstate: () => request<RealEstateOverview>("/real-estate/overview"),
+  region: (id: string) => request<RegionDetail>(`/real-estate/regions/${id}`),
+  search: (q: string) => request<{ items: SearchResult[] }>(`/search?q=${encodeURIComponent(q)}`),
+
+  watchlists: () => request<{ items: Watchlist[] }>("/watchlists"),
+  createWatchlist: (name: string) => request<Watchlist>("/watchlists", { method: "POST", body: json({ name }) }),
+  renameWatchlist: (id: number, name: string) =>
+    request<Watchlist>(`/watchlists/${id}`, { method: "PATCH", body: json({ name }) }),
+  deleteWatchlist: (id: number) => request<void>(`/watchlists/${id}`, { method: "DELETE" }),
+  addToWatchlist: (id: number, instrument_id: string) =>
+    request<Watchlist>(`/watchlists/${id}/items`, { method: "POST", body: json({ instrument_id }) }),
+  removeFromWatchlist: (id: number, instrument_id: string) =>
+    request<Watchlist>(`/watchlists/${id}/items/${instrument_id}`, { method: "DELETE" }),
+
+  comparisons: () => request<{ items: SavedComparison[] }>("/workspace/comparisons"),
+  saveComparison: (c: Omit<SavedComparison, "id">) =>
+    request<SavedComparison>("/workspace/comparisons", { method: "POST", body: json(c) }),
+  deleteComparison: (id: number) => request<void>(`/workspace/comparisons/${id}`, { method: "DELETE" }),
+  notes: () => request<{ items: Note[] }>("/workspace/notes"),
+  createNote: (n: { title: string; body: string; instrument_id?: string | null }) =>
+    request<Note>("/workspace/notes", { method: "POST", body: json(n) }),
+  updateNote: (id: number, n: { title: string; body: string; instrument_id?: string | null }) =>
+    request<Note>(`/workspace/notes/${id}`, { method: "PUT", body: json(n) }),
+  deleteNote: (id: number) => request<void>(`/workspace/notes/${id}`, { method: "DELETE" }),
+  resetDemo: () => request<{ status: string }>("/demo/reset", { method: "POST" }),
+};

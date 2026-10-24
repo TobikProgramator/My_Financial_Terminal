@@ -33,6 +33,16 @@ def _fmt_level(v: float) -> str:
     return f"{v:,.2f}" if abs(v) < 1000 else f"{v:,.0f}"
 
 
+def _fmt_val(v: float | None, unit: str | None) -> str:
+    if v is None:
+        return "n/a"
+    if unit and unit.startswith("%"):
+        return f"{v:.2f}%"
+    if unit == "k jobs":
+        return f"{v:,.0f}k"
+    return f"{v:g}"
+
+
 def _unavailable(spec: dict, why: str) -> dict:
     return {"kind": spec.get("kind"), "status": "unavailable", "text": f"Data unavailable: {why}", "spec": spec}
 
@@ -117,11 +127,10 @@ def resolve_fact(session: Session, spec: dict) -> dict:
             label = o.period.strftime("%b %Y") if ind.frequency in ("M", "Q") else f"since {_fmt_date(o.period)}"
             if ind.frequency == "Q":
                 label = f"Q{(o.period.month - 1) // 3 + 1} {o.period.year}"
-            prev_text = f" (previous {prev:g})" if prev is not None else ""
+            prev_text = f" (previous {_fmt_val(prev, ind.unit)})" if prev is not None else ""
             return {"kind": kind, "status": "ok", "value": o.value, "unit": ind.unit, "indicator_id": ind.id,
                     "source_id": o.source_id,
-                    "text": f"{ind.name}: {o.value:g}{'%' if ind.unit.startswith('%') else ' ' + ind.unit} "
-                            f"({label}){prev_text}."}
+                    "text": f"{ind.name}: {_fmt_val(o.value, ind.unit)} ({label}){prev_text}."}
 
         if kind == "event":
             e = session.get(m.EconomicEvent, spec["event"])
@@ -130,13 +139,14 @@ def resolve_fact(session: Session, spec: dict) -> dict:
             if e.actual is None:
                 return {"kind": kind, "status": "ok", "event_id": e.id, "source_id": e.source_id,
                         "text": f"{e.title} is scheduled for {_fmt_date(e.scheduled_at.date())}; consensus "
-                                f"{e.consensus:g}, previous {e.previous:g}."}
+                                f"{_fmt_val(e.consensus, e.unit)}, previous {_fmt_val(e.previous, e.unit)}."}
             surprise = e.actual - e.consensus if e.consensus is not None else None
             stext = "" if surprise is None else (
                 " - in line with consensus" if abs(surprise) < 1e-9 else
-                f" - {'above' if surprise > 0 else 'below'} the {e.consensus:g} consensus")
+                f" - {'above' if surprise > 0 else 'below'} the {_fmt_val(e.consensus, e.unit)} consensus")
             return {"kind": kind, "status": "ok", "event_id": e.id, "value": e.actual, "source_id": e.source_id,
-                    "text": f"{e.title}: actual {e.actual:g}{stext} (previous {e.previous:g})."}
+                    "text": f"{e.title}: actual {_fmt_val(e.actual, e.unit)}{stext} "
+                            f"(previous {_fmt_val(e.previous, e.unit)})."}
 
         if kind == "valuation":
             inst = session.get(m.Instrument, spec["instrument"])

@@ -1,0 +1,126 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* Design tokens. Dark is the primary (and only, for v1) theme. */
+@theme {
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-bg: #0a0d12;          /* page plane */
+  --color-panel: #10141b;       /* chart / panel surface */
+  --color-panel-2: #151a23;     /* raised: headers, hover */
+  --color-panel-3: #1b2130;     /* selected */
+  --color-line: #1e2531;        /* hairline */
+  --color-line-strong: #2b3444; /* axis / emphasized border */
+  --color-ink: #e6eaf0;         /* primary text */
+  --color-ink-2: #a8b2c0;       /* secondary text */
+  --color-muted: #6f7a8a;       /* labels, axis */
+  --color-accent: #f0a83a;      /* brand amber: focus, active nav, primary actions */
+  --color-accent-ink: #1a1206;
+  --color-up: #26c281;
+  --color-down: #f0525e;
+  --color-flat: #8b95a5;
+  --color-info: #5b9cf5;
+  --color-demo: #b79bff;        /* reserved for "simulated data" labelling */
+  --color-live: #26c281;
+  --color-warn: #fab219;
+
+  /* categorical series (validated for CVD on #10141b, fixed order - never cycled) */
+  --color-s1: #3987e5;
+  --color-s2: #d95926;
+  --color-s3: #199e70;
+  --color-s4: #c98500;
+  --color-s5: #d55181;
+  --color-s6: #008300;
+  --color-s7: #9085e9;
+  --color-s8: #e66767;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Focus ring: visible for keyboard users only */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+/* Slim scrollbars in panels */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2b3444 transparent;
+}
+
+/* Tooltip primitive (data-tip attribute) */
+[data-tip] {
+  position: relative;
+}
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 60;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 280px;
+  white-space: normal;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #1f2633;
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-ink);
+  font: 400 11.5px/1.4 var(--font-sans);
+  text-transform: none;
+  letter-spacing: 0;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
+}
+[data-tip-pos="bottom"]:hover::after {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+
+/* Diagonal hatch used to mark simulated data in badges */
+.demo-hatch {
+  background-image: repeating-linear-gradient(135deg, rgb(183 155 255 / 0.16) 0 2px, transparent 2px 6px);
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgb(240 168 58 / 0.55); }
+  100% { box-shadow: 0 0 0 10px rgb(240 168 58 / 0); }
+}
+.tour-pulse {
+  animation: pulse-ring 1.6s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

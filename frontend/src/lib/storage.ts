@@ -1,0 +1,32 @@
+/** localStorage wrapper that never throws (private mode, blocked storage, SSR). */
+export const storage = {
+  get<T>(key: string, fallback: T): T {
+    try {
+      const raw = window.localStorage.getItem(key);
+      return raw ? (JSON.parse(raw) as T) : fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  set(key: string, value: unknown): void {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      /* ignore */
+    }
+  },
+  remove(key: string): void {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  },
+};
+
+export const KEYS = {
+  onboarding: "tsfi.onboarding.v1",
+  dashboardLayout: "tsfi.dashboard.v1",
+  recent: "tsfi.recent.v1",
+  chartStyle: "tsfi.chartStyle.v1",
+};

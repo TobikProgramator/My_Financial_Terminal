@@ -86,7 +86,7 @@ def compare(session: Session, ids: list[str], range_key: str = "1Y") -> dict:
                 "absolute_change": _num(float(arr[i1] - arr[i0])),
                 "start_value": _num(float(arr[i0])),
                 "end_value": _num(float(arr[i1])),
-                "annualised_return": _num((1 + total) ** (1 / years) - 1) if years >= 1 else None,
+                "annualised_return": _num((1 + total) ** (1 / years) - 1) if years >= 0.99 else None,
                 "volatility": _num(float(np.std(rr, ddof=1) * math.sqrt(ppy))) if len(rr) > 10 else None,
                 "max_drawdown": _num(dd),
                 "best_day": _num(float(np.exp(rr.max()) - 1)) if len(rr) else None,
