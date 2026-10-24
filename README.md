@@ -10,7 +10,7 @@ indicator stays visible while demo data is in use.
 
 ## Quick start
 
-Requirements: Python 3.11+, Node.js 20+ (22 recommended). PostgreSQL is optional; SQLite is used by default.
+Requirements: **Python 3.11+** (the macOS system Python 3.9 is too old: `brew install python@3.12`), Node.js 20+ (22 recommended). PostgreSQL is optional; SQLite is used by default. `make setup` finds a suitable Python automatically and tells you if there is none.
 
 ```bash
 make setup     # backend venv + deps, frontend deps, database migration + demo seed

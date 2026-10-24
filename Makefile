@@ -1,7 +1,21 @@
 .PHONY: setup dev backend frontend seed test test-backend test-frontend e2e lint build db-up db-down
 
+# The backend needs Python 3.11+. Pick the first suitable interpreter on PATH (override: make setup PYTHON=/path/to/python).
+PYTHON ?= $(shell for p in python3.13 python3.12 python3.11 python3 python; do \
+  if command -v $$p >/dev/null 2>&1 && $$p -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then command -v $$p; break; fi; done)
+
 setup:            ## Install backend (venv) and frontend dependencies, create DB and seed demo data
-	cd backend && python3 -m venv .venv && .venv/bin/pip install -q --upgrade pip && .venv/bin/pip install -q -r requirements.txt
+	@if [ -z "$(PYTHON)" ]; then \
+	  echo "ERROR: Python 3.11 or newer is required but was not found (macOS ships 3.9, which is too old)."; \
+	  echo "  macOS:  brew install python@3.12      (or download from https://www.python.org/downloads/)"; \
+	  echo "  Then re-run: make setup   (or: make setup PYTHON=/path/to/python3.12)"; \
+	  exit 1; \
+	fi
+	@echo "Using $$($(PYTHON) --version) at $(PYTHON)"
+	@if [ -x backend/.venv/bin/python ] && ! backend/.venv/bin/python -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then \
+	  echo "Existing backend/.venv uses an unsupported Python - recreating it"; rm -rf backend/.venv; \
+	fi
+	cd backend && $(PYTHON) -m venv .venv && .venv/bin/pip install -q --upgrade pip && .venv/bin/pip install -q -r requirements.txt
 	cd backend && [ -f .env ] || cp .env.example .env
 	cd backend && .venv/bin/python -m app.cli init
 	cd frontend && npm ci
