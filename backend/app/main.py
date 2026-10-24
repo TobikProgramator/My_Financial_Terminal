@@ -1,0 +1,54 @@
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
+
+from app.api import market, research, system, user
+from app.config import get_settings
+from app.db import SessionLocal
+from app.ingestion.pipeline import is_seeded, seed
+
+log = logging.getLogger("fi")
+
+
+def migrate() -> None:
+    from alembic.config import Config
+
+    from alembic import command
+    from app.config import BACKEND_DIR
+
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", get_settings().database_url)
+    command.upgrade(cfg, "head")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    settings = get_settings()
+    if settings.auto_migrate:
+        migrate()
+    if settings.auto_seed:
+        with SessionLocal() as session:
+            if not is_seeded(session):
+                log.info("Empty database - seeding demo dataset")
+                seed(session, settings)
+    yield
+
+
+app = FastAPI(title="Financial Intelligence Platform API", version="0.1.0", lifespan=lifespan)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origin_list, allow_methods=["*"],
+                   allow_headers=["*"])
+
+for r in (system.router, market.router, research.router, user.router):
+    app.include_router(r, prefix="/api")
+
+
+@app.exception_handler(Exception)
+async def unhandled(_request: Request, exc: Exception):  # pragma: no cover - safety net
+    log.exception("Unhandled error", exc_info=exc)
+    return JSONResponse(status_code=500, content={"detail": "Internal error - see server log."})

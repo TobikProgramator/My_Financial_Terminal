@@ -1,0 +1,29 @@
+import os
+import tempfile
+from pathlib import Path
+
+import pytest
+
+# Point the app at a throwaway database *before* app modules are imported.
+# Default: temporary SQLite file. Set TEST_DATABASE_URL to run the suite against PostgreSQL.
+_tmp = Path(tempfile.mkdtemp()) / "test.db"
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", f"sqlite:///{_tmp}")
+os.environ["ENABLE_CNB_FX"] = "false"
+
+
+@pytest.fixture(scope="session")
+def client():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with TestClient(app) as c:  # lifespan runs migrations + demo seed
+        yield c
+
+
+@pytest.fixture()
+def session(client):
+    from app.db import SessionLocal
+
+    with SessionLocal() as s:
+        yield s
