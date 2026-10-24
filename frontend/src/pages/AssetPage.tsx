@@ -13,6 +13,8 @@ import {
 import { useHistory, useInstrument, useInvalidatingMutation } from "@/lib/hooks";
 import { KEYS, storage } from "@/lib/storage";
 import type { InstrumentDetail } from "@/lib/types";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { useCurrency } from "@/features/currency/CurrencyContext";
 
 const RANGES = ["1M", "3M", "6M", "YTD", "1Y", "3Y", "5Y", "MAX"] as const;
 const PERF_PERIODS = ["1D", "1W", "1M", "3M", "YTD", "1Y", "3Y"] as const;
@@ -21,10 +23,15 @@ export function AssetPage() {
   const { id = "" } = useParams();
   const iid = id.toUpperCase();
   const { data: d, error, isLoading, refetch } = useInstrument(iid);
-  const [range, setRange] = useState<string>("1Y");
+  const { preferences, updatePreferences } = useAuth();
+  const { currency: displayCurrency, convert, format, isConverted } = useCurrency();
+  const [range, setRange] = useState<string>(() => preferences?.default_timeframe || "1Y");
   const [style, setStyle] = useState<ChartType>(() => {
+    if (preferences?.chart_style && ["line", "area", "candles", "bars"].includes(preferences.chart_style)) {
+      return preferences.chart_style as ChartType;
+    }
     const v = storage.get<string>(KEYS.chartStyle, "line");
-    return (["line", "area", "candles", "bars"].includes(v) ? v : v === "candles" ? "candles" : "line") as ChartType;
+    return (["line", "area", "candles", "bars"].includes(v) ? v : "line") as ChartType;
   });
   const hist = useHistory(iid, range);
 
@@ -50,14 +57,30 @@ export function AssetPage() {
             <span className="text-[14px] text-ink-2">{d.name}</span>
           </div>
           <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="num text-[30px] leading-none font-medium text-ink">{fmtLevel(d.last, d.quote_type)}</span>
-            {!isYield && <span className="text-[12px] text-muted">{d.currency}</span>}
+            <span className="num text-[30px] leading-none font-medium text-ink">
+              {isYield
+                ? fmtLevel(d.last, "yield")
+                : isConverted(d.currency)
+                  ? fmtLevel(convert(d.last, d.currency), "price")
+                  : fmtLevel(d.last, "price")}
+            </span>
+            {!isYield && (
+              <span className="text-[14px] font-semibold text-accent">
+                {displayCurrency}
+              </span>
+            )}
+            {!isYield && isConverted(d.currency) && (
+              <span className="text-[12px] text-muted">
+                ({fmtLevel(d.last, "price")} {d.currency} native)
+              </span>
+            )}
             <span className="num text-[14px]">
               {isYield ? <Delta value={d.perf["1D"]} quoteType="yield" icon /> : (
                 <>
                   {d.change_1d_abs !== null && d.change_1d_abs !== undefined && (
                     <span className={`num mr-2 ${d.change_1d_abs > 0 ? "text-up" : d.change_1d_abs < 0 ? "text-down" : "text-flat"}`}>
-                      {d.change_1d_abs > 0 ? "+" : d.change_1d_abs < 0 ? "−" : ""}{fmtLevel(Math.abs(d.change_1d_abs))}
+                      {d.change_1d_abs > 0 ? "+" : d.change_1d_abs < 0 ? "−" : ""}
+                      {fmtLevel(Math.abs(isConverted(d.currency) ? (convert(d.change_1d_abs, d.currency) ?? d.change_1d_abs) : d.change_1d_abs))}
                     </span>
                   )}
                   <Delta value={d.perf["1D"]} icon />
@@ -68,7 +91,11 @@ export function AssetPage() {
           </div>
           <p className="mt-2 text-[12px] text-muted">
             {[ASSET_CLASS_LABEL[d.asset_class] ?? d.asset_class, d.exchange, d.sector, d.country,
-              isYield ? "Yield, % p.a." : `Quoted in ${d.currency}`,
+              isYield
+                ? "Yield, % p.a."
+                : isConverted(d.currency)
+                  ? `Quoted in ${d.currency} · converted to ${displayCurrency}`
+                  : `Quoted in ${d.currency}`,
               d.calendar === "daily" ? "Trades 7 days a week" : null].filter(Boolean).join(" · ")}
           </p>
         </div>
@@ -92,7 +119,12 @@ export function AssetPage() {
               <>
                 {!isYield && (
                   <Select aria-label="Chart type" value={style}
-                    onChange={(e) => { const v = e.target.value as ChartType; setStyle(v); storage.set(KEYS.chartStyle, v); }}>
+                    onChange={(e) => {
+                      const v = e.target.value as ChartType;
+                      setStyle(v);
+                      storage.set(KEYS.chartStyle, v);
+                      updatePreferences({ chart_style: v });
+                    }}>
                     <option value="line">Line</option>
                     <option value="area">Area</option>
                     {hist.data?.has_ohlc && <option value="candles">Candles</option>}
@@ -113,8 +145,8 @@ export function AssetPage() {
                   <PriceChart bars={hist.data.bars} quoteType={d.quote_type} type={style} currency={d.currency} height={430} />
                   <div className="flex flex-wrap gap-x-5 gap-y-1 px-3 py-2 text-[12px] text-muted">
                     <span>{range} change <Delta value={hist.data.change} quoteType={d.quote_type} className="ml-1" /></span>
-                    <span>High <span className="num text-ink">{fmtLevel(hist.data.high, d.quote_type)}</span></span>
-                    <span>Low <span className="num text-ink">{fmtLevel(hist.data.low, d.quote_type)}</span></span>
+                    <span>High <span className="num text-ink">{isYield ? fmtLevel(hist.data.high, "yield") : format(hist.data.high, d.currency)}</span></span>
+                    <span>Low <span className="num text-ink">{isYield ? fmtLevel(hist.data.low, "yield") : format(hist.data.low, d.currency)}</span></span>
                     <span>{hist.data.bars.length} observations</span>
                     {hist.data.truncated && <span className="text-ink">History starts after the range begins</span>}
                     <span className="ml-auto">Drag to pan · pinch to zoom</span>
@@ -254,8 +286,8 @@ function StatsPanel({ d }: { d: InstrumentDetail }) {
     row("1D move (z)", fmtNum(n("zscore_1d"), 1), "Last daily change in standard deviations of the prior 60 sessions"),
     row("History since", fmtDate(s.first_date as string)),
   ] : [
-    row("52W high", fmtLevel(n("high_52w"))),
-    row("52W low", fmtLevel(n("low_52w"))),
+    row("52W high", isYield ? fmtLevel(n("high_52w"), "yield") : format(n("high_52w"), d.currency)),
+    row("52W low", isYield ? fmtLevel(n("low_52w"), "yield") : format(n("low_52w"), d.currency)),
     row("From 52W high", fmtPct(n("from_52w_high"), 1)),
     row("Vol 3M", fmtPct(n("vol_3m"), 1, false), "Annualised volatility of daily log returns"),
     row("Vol 1Y", fmtPct(n("vol_1y"), 1, false)),
@@ -273,12 +305,12 @@ function StatsPanel({ d }: { d: InstrumentDetail }) {
     case "equity":
       profileTitle = "Valuation & fundamentals";
       profile = [
-        row("Market cap", fmtCompact(f.market_cap, d.currency), "Latest price × shares outstanding"),
+        row("Market cap", f.market_cap ? format(f.market_cap, d.currency, "price", { compact: true }) : null, "Latest price × shares outstanding"),
         row("P/E (TTM)", f.pe_ttm ? `${fmtNum(f.pe_ttm, 1)}x` : "n/m", "Latest price ÷ trailing 12-month EPS"),
         row("P/S (TTM)", f.ps_ttm ? `${fmtNum(f.ps_ttm, 1)}x` : "—"),
         row("Dividend yield", f.dividend_yield ? fmtPct(f.dividend_yield, 2, false) : "—", "Annual dividend per share ÷ latest price"),
         row("EPS (TTM)", `${fmtNum(f.eps_ttm, 2)} ${d.currency}`),
-        row("Revenue (TTM)", fmtCompact(f.revenue_ttm, d.currency)),
+        row("Revenue (TTM)", f.revenue_ttm ? format(f.revenue_ttm, d.currency, "price", { compact: true }) : null),
         row("Revenue growth", fmtPct(f.revenue_growth, 1)),
         row("Net margin", fmtPct(f.net_margin, 1, false)),
         row("Industry", String(p.industry ?? "—")),

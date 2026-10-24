@@ -6,6 +6,7 @@ import { Sparkline } from "@/components/charts/Sparkline";
 import { ClassTag, Delta, ErrorState, LoadingRows, Panel, RowSource, Segmented, SortHeader } from "@/components/ui";
 import { fmtCompact, fmtLevel, fmtNum, fmtPct } from "@/lib/format";
 import { useInstruments } from "@/lib/hooks";
+import { useCurrency } from "@/features/currency/CurrencyContext";
 
 const CLASSES = [
   { value: "all", label: "All" }, { value: "index", label: "Indices" }, { value: "equity", label: "Stocks" },
@@ -20,6 +21,7 @@ const REGIONS = [
 export function ExplorerPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const { format, currency } = useCurrency();
   const cls = params.get("class") ?? "all";
   const region = params.get("region") ?? "all";
   const sort = params.get("sort") ?? "default";
@@ -80,14 +82,14 @@ export function ExplorerPage() {
                 <tr>
                   <SortHeader label="Instrument" k="name" align="left" {...sh} />
                   <th scope="col" className="px-2 py-1.5 text-left text-[11px] font-medium tracking-wider text-muted uppercase">Class</th>
-                  <SortHeader label="Last" k="last" {...sh} />
+                  <SortHeader label={`Last (${currency})`} k="last" {...sh} />
                   <SortHeader label="1D" k="perf.1D" {...sh} tip="Yields: change in bp" />
                   <SortHeader label="1W" k="perf.1W" {...sh} />
                   <SortHeader label="1M" k="perf.1M" {...sh} />
                   <SortHeader label="YTD" k="perf.YTD" {...sh} />
                   <SortHeader label="1Y" k="perf.1Y" {...sh} />
                   <SortHeader label="Vol 1Y" k="vol_1y" {...sh} tip="Annualised volatility of daily changes (yields: bp)" />
-                  {showFundamentals && <SortHeader label="Mkt cap" k="market_cap" {...sh} tip="Native currency; stocks and crypto only" />}
+                  {showFundamentals && <SortHeader label="Mkt cap" k="market_cap" {...sh} tip="Converted to active currency" />}
                   {showFundamentals && <SortHeader label="P/E" k="pe_ttm" {...sh} tip="Price / trailing 12-month EPS; stocks only" />}
                   {showFundamentals && <SortHeader label="Div yld" k="dividend_yield" {...sh} />}
                   <th scope="col" className="px-2 py-1.5 text-right text-[11px] font-medium tracking-wider text-muted uppercase">3M</th>
@@ -106,14 +108,20 @@ export function ExplorerPage() {
                       </Link>
                     </td>
                     <td className="px-2"><ClassTag cls={r.asset_class} /></td>
-                    <td className="num px-2 text-right text-ink">{fmtLevel(r.last, r.quote_type)}</td>
+                    <td className="num px-2 text-right text-ink">
+                      {r.quote_type === "yield" ? fmtLevel(r.last, "yield") : format(r.last, r.currency, "price", { showSymbol: false })}
+                    </td>
                     {(["1D", "1W", "1M", "YTD", "1Y"] as const).map((p) => (
                       <td key={p} className="px-2 text-right"><Delta value={r.perf[p]} quoteType={r.quote_type} /></td>
                     ))}
                     <td className="num px-2 text-right text-ink-2">
                       {r.quote_type === "yield" ? (r.vol_1y !== null ? `${fmtNum(r.vol_1y, 0)} bp` : "—") : fmtPct(r.vol_1y, 1, false)}
                     </td>
-                    {showFundamentals && <td className="num px-2 text-right text-ink-2">{fmtCompact(r.market_cap)}</td>}
+                    {showFundamentals && (
+                      <td className="num px-2 text-right text-ink-2">
+                        {r.market_cap ? format(r.market_cap, r.currency, "price", { compact: true }) : "—"}
+                      </td>
+                    )}
                     {showFundamentals && <td className="num px-2 text-right text-ink-2">{r.pe_ttm ? `${fmtNum(r.pe_ttm, 1)}x` : "—"}</td>}
                     {showFundamentals && <td className="num px-2 text-right text-ink-2">{r.dividend_yield ? fmtPct(r.dividend_yield, 1, false) : "—"}</td>}
                     <td className="px-2"><Sparkline values={r.spark} width={72} height={20} /></td>

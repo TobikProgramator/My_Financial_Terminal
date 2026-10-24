@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { Ellipsis, PlayCircle, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { Delta, Kbd } from "@/components/ui";
+import { Delta, Kbd, Segmented } from "@/components/ui";
 import { useTour } from "@/features/tour/TourProvider";
 import { TourOverlay } from "@/features/tour/TourOverlay";
 import { Welcome } from "@/features/welcome/Welcome";
@@ -11,6 +11,11 @@ import { useDashboard, useMeta } from "@/lib/hooks";
 import { BrandMark } from "./BrandMark";
 import { CommandPalette, MOD_KEY_LABEL } from "./CommandPalette";
 import { DATA_NAV, MOBILE_MORE, MOBILE_TABS, NAV } from "./nav";
+import { GoogleIcon } from "@/features/auth/GoogleIcon";
+import { LoginModal } from "@/features/auth/LoginModal";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { useCurrency, type DisplayCurrency } from "@/features/currency/CurrencyContext";
+import type { UserProfile } from "@/lib/types";
 
 const isTypingTarget = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
@@ -23,6 +28,8 @@ export function Layout() {
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const firstRoute = useRef(true);
+  const { user, isAuthenticated, loginModalOpen, closeLoginModal, openLoginModal, returnTo } = useAuth();
+  const { currency, setCurrency } = useCurrency();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -110,6 +117,41 @@ export function Layout() {
               </>
             )}
           </NavLink>
+
+          {/* User Account Bar in Sidebar */}
+          {isAuthenticated && user ? (
+            <NavLink
+              to="/account"
+              className={({ isActive }) => clsx(
+                "flex items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-[13px] transition-colors",
+                isActive ? "bg-panel-3 text-ink" : "text-ink-2 hover:bg-panel-2 hover:text-ink"
+              )}
+            >
+              {user.picture ? (
+                <img
+                  src={user.picture}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="size-4.5 rounded-full object-cover shrink-0"
+                />
+              ) : (
+                <div className="flex size-4.5 items-center justify-center rounded-full bg-panel-2 text-[10px] font-mono font-semibold text-accent shrink-0">
+                  {user.name ? user.name[0].toUpperCase() : "U"}
+                </div>
+              )}
+              <span className="truncate flex-1 text-left font-medium text-[13px]">
+                {user.name || "Account"}
+              </span>
+            </NavLink>
+          ) : (
+            <button
+              onClick={() => openLoginModal()}
+              className="flex w-full items-center gap-2.5 rounded-[6px] border border-line bg-panel-2/60 px-2.5 py-1.5 text-[13px] text-ink font-medium hover:border-line-strong hover:bg-panel-2 transition-colors cursor-pointer"
+            >
+              <GoogleIcon className="size-3.5 shrink-0" />
+              <span>Sign in with Google</span>
+            </button>
+          )}
         </div>
       </aside>
 
@@ -153,6 +195,49 @@ export function Layout() {
                   </span>
                 )}
               </Link>
+
+              {/* Display Currency Switcher */}
+              <div className="hidden sm:flex items-center" data-tip="Active display currency" data-tip-pos="bottom">
+                <Segmented
+                  label="Display currency"
+                  value={currency}
+                  onChange={(v) => setCurrency(v as DisplayCurrency)}
+                  options={["CZK", "EUR", "USD"] as const}
+                  size="xs"
+                />
+              </div>
+
+              {/* User Avatar & Account Link in Top Header */}
+              {isAuthenticated && user ? (
+                <Link
+                  to="/account"
+                  data-tip={`Account & Preferences (${user.email})`}
+                  data-tip-pos="bottom"
+                  className="flex items-center gap-2 rounded-[6px] border border-line bg-panel px-2 py-1 text-[12px] font-medium text-ink hover:border-line-strong hover:bg-panel-2 transition-colors"
+                >
+                  {user.picture ? (
+                    <img
+                      src={user.picture}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="size-4.5 rounded-full object-cover shrink-0"
+                    />
+                  ) : (
+                    <span className="flex size-4.5 items-center justify-center rounded-full bg-panel-2 text-[10px] font-mono font-semibold text-accent shrink-0">
+                      {user.name ? user.name[0].toUpperCase() : "U"}
+                    </span>
+                  )}
+                  <span className="hidden sm:inline max-w-[120px] truncate">{user.name.split(" ")[0]}</span>
+                </Link>
+              ) : (
+                <button
+                  onClick={() => openLoginModal()}
+                  className="flex items-center gap-1.5 rounded-[6px] border border-line bg-panel px-2.5 py-1 text-[12px] font-medium text-ink hover:border-line-strong hover:bg-panel-2 transition-colors cursor-pointer"
+                >
+                  <GoogleIcon className="size-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Sign in</span>
+                </button>
+              )}
             </div>
           </div>
         </header>
@@ -170,17 +255,37 @@ export function Layout() {
         </footer>
       </div>
 
-      <MobileTabs open={moreOpen} setOpen={setMoreOpen} onTour={() => { setMoreOpen(false); tour.start(); }} tourDone={tourDone} />
+      <MobileTabs
+        open={moreOpen}
+        setOpen={setMoreOpen}
+        onTour={() => { setMoreOpen(false); tour.start(); }}
+        tourDone={tourDone}
+        user={user}
+        onLogin={() => { setMoreOpen(false); openLoginModal(); }}
+      />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <TourOverlay />
       <Welcome />
+      <LoginModal open={loginModalOpen} onClose={closeLoginModal} returnTo={returnTo} />
     </div>
   );
 }
 
 /** Mobile navigation: four primary destinations plus a "More" sheet. 56px bar, 44px+ targets. */
-function MobileTabs({ open, setOpen, onTour, tourDone }: {
-  open: boolean; setOpen: (v: boolean) => void; onTour: () => void; tourDone: boolean;
+function MobileTabs({
+  open,
+  setOpen,
+  onTour,
+  tourDone,
+  user,
+  onLogin,
+}: {
+  open: boolean;
+  setOpen: (v: boolean) => void;
+  onTour: () => void;
+  tourDone: boolean;
+  user?: UserProfile | null;
+  onLogin?: () => void;
 }) {
   const tab = "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[12px] transition-colors";
   return (
@@ -194,18 +299,69 @@ function MobileTabs({ open, setOpen, onTour, tourDone }: {
             onMouseDown={(e) => e.stopPropagation()}
             className="absolute inset-x-0 bottom-14 border-t border-line-strong bg-panel-2 p-2 pb-3"
           >
+            {/* User status in mobile sheet */}
+            <div className="mb-2 border-b border-line pb-2">
+              {user ? (
+                <NavLink
+                  to="/account"
+                  onClick={() => setOpen(false)}
+                  className="flex items-center gap-3 rounded-[6px] bg-panel px-3 py-2 text-ink hover:bg-panel-3"
+                >
+                  {user.picture ? (
+                    <img
+                      src={user.picture}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="size-7 rounded-full object-cover shrink-0"
+                    />
+                  ) : (
+                    <span className="flex size-7 items-center justify-center rounded-full bg-panel-3 text-[12px] font-mono font-semibold text-accent shrink-0">
+                      {user.name ? user.name[0].toUpperCase() : "U"}
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-medium text-ink">{user.name}</p>
+                    <p className="truncate text-[11px] text-muted">{user.email}</p>
+                  </div>
+                  <span className="text-[11px] font-mono text-ink-2">Manage &rarr;</span>
+                </NavLink>
+              ) : (
+                <button
+                  onClick={() => {
+                    setOpen(false);
+                    onLogin?.();
+                  }}
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[6px] border border-line bg-panel px-3 text-[13px] font-medium text-ink hover:border-line-strong cursor-pointer"
+                >
+                  <GoogleIcon className="size-4 shrink-0" />
+                  <span>Sign in with Google</span>
+                </button>
+              )}
+            </div>
+
             <ul className="grid grid-cols-1">
               {MOBILE_MORE.map((n) => (
                 <li key={n.to}>
-                  <NavLink to={n.to}
-                    className={({ isActive }) => clsx("flex min-h-11 items-center gap-3 rounded-[6px] px-3 text-[14px]",
-                      isActive ? "bg-panel-3 text-ink" : "text-ink-2")}>
-                    <n.icon aria-hidden className="size-4" strokeWidth={1.75} />{n.label}
+                  <NavLink
+                    to={n.to}
+                    onClick={() => setOpen(false)}
+                    className={({ isActive }) =>
+                      clsx(
+                        "flex min-h-11 items-center gap-3 rounded-[6px] px-3 text-[14px]",
+                        isActive ? "bg-panel-3 text-ink" : "text-ink-2"
+                      )
+                    }
+                  >
+                    <n.icon aria-hidden className="size-4" strokeWidth={1.75} />
+                    {n.label}
                   </NavLink>
                 </li>
               ))}
               <li>
-                <button onClick={onTour} className="flex min-h-11 w-full items-center gap-3 rounded-[6px] px-3 text-left text-[14px] text-ink-2">
+                <button
+                  onClick={onTour}
+                  className="flex min-h-11 w-full items-center gap-3 rounded-[6px] px-3 text-left text-[14px] text-ink-2"
+                >
                   <PlayCircle aria-hidden className="size-4 text-accent" strokeWidth={1.75} />
                   {tourDone ? "Replay guided tour" : "Start guided tour"}
                 </button>

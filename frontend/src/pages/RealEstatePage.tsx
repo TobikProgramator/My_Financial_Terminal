@@ -5,6 +5,7 @@ import { TimeChart } from "@/components/charts/TimeChart";
 import { DemoTag, ErrorState, LoadingRows, Panel, Segmented, Skeleton, SortHeader, Stat } from "@/components/ui";
 import { fmtCzk, fmtInt, fmtNum, fmtPct, fmtQuarter } from "@/lib/format";
 import { useRealEstate, useRegion } from "@/lib/hooks";
+import { useCurrency } from "@/features/currency/CurrencyContext";
 import type { RegionRow } from "@/lib/types";
 
 type MetricKey = "price_per_m2" | "gross_yield" | "price_change_1y" | "price_to_income" | "mortgage_payment_share";

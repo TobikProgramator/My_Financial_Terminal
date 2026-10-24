@@ -12,6 +12,8 @@ import { ASSET_CLASS_LABEL, fmtChange, fmtDate, fmtDateTime, fmtLevel, fmtNum, f
 import { useCompare, useDashboard, useWatchlists } from "@/lib/hooks";
 import { KEYS, storage } from "@/lib/storage";
 import type { Anomaly, Indicator, InstrumentSummary } from "@/lib/types";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { useCurrency } from "@/features/currency/CurrencyContext";
 
 const GROUPS: { key: string; label: string }[] = [
   { key: "indices", label: "Equity indices" },
@@ -36,7 +38,20 @@ type PanelId = (typeof PANELS)[number]["id"];
 export function DashboardPage() {
   const { data, error, isLoading, refetch } = useDashboard();
   const tour = useTour();
-  const [hidden, setHidden] = useState<PanelId[]>(() => storage.get<PanelId[]>(KEYS.dashboardLayout, []));
+  const { preferences, updatePreferences } = useAuth();
+  const [hidden, setHidden] = useState<PanelId[]>(() => {
+    if (preferences?.dashboard_layout && preferences.dashboard_layout.length > 0) {
+      return preferences.dashboard_layout as PanelId[];
+    }
+    return storage.get<PanelId[]>(KEYS.dashboardLayout, []);
+  });
+
+  useEffect(() => {
+    if (preferences?.dashboard_layout) {
+      setHidden(preferences.dashboard_layout as PanelId[]);
+    }
+  }, [preferences?.dashboard_layout]);
+
   const [customizing, setCustomizing] = useState(false);
   const customizeRef = useRef<HTMLDivElement>(null);
   const [startHereDone, setStartHereDone] = useState(() => storage.get<boolean>(KEYS.startHere, false));
@@ -62,6 +77,7 @@ export function DashboardPage() {
     const next = hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id];
     setHidden(next);
     storage.set(KEYS.dashboardLayout, next);
+    updatePreferences({ dashboard_layout: next });
   };
 
   if (error) return <ErrorState error={error} onRetry={() => refetch()} />;
@@ -225,6 +241,7 @@ function MarketChart({ className }: { className?: string }) {
 
 function SnapshotGroup({ label, rows }: { label: string; rows: InstrumentSummary[] }) {
   const navigate = useNavigate();
+  const { format, isConverted } = useCurrency();
   return (
     <div className="bg-panel">
       <h3 className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">{label}</h3>
@@ -239,7 +256,12 @@ function SnapshotGroup({ label, rows }: { label: string; rows: InstrumentSummary
                   <span className="truncate text-[12px] text-muted">{r.name}</span>
                 </Link>
               </td>
-              <td className="num px-2 py-1 text-right text-ink">{fmtLevel(r.last, r.quote_type)}</td>
+              <td
+                className="num px-2 py-1 text-right text-ink"
+                title={isConverted(r.currency) ? `${fmtLevel(r.last)} ${r.currency} native` : undefined}
+              >
+                {r.quote_type === "yield" ? fmtLevel(r.last, "yield") : format(r.last, r.currency, "price", { showSymbol: false })}
+              </td>
               <td className="w-[70px] px-2 py-1 text-right"><Delta value={r.perf["1D"]} quoteType={r.quote_type} /></td>
               <td className="w-[64px] py-1 pr-3"><Sparkline values={r.spark} width={56} height={18} /></td>
             </tr>
@@ -357,6 +379,7 @@ function WatchlistMini({ className }: { className?: string }) {
   const [idx, setIdx] = useState(0);
   const lists = data?.items ?? [];
   const wl = lists[Math.min(idx, Math.max(0, lists.length - 1))];
+  const { format, currency } = useCurrency();
   return (
     <Panel title="Watchlist" className={className}
       actions={
@@ -377,7 +400,7 @@ function WatchlistMini({ className }: { className?: string }) {
           <thead>
             <tr className="border-b border-line text-[11px] tracking-wider text-muted uppercase">
               <th scope="col" className="px-3 py-1 text-left font-medium">Symbol</th>
-              <th scope="col" className="px-2 py-1 text-right font-medium">Last</th>
+              <th scope="col" className="px-2 py-1 text-right font-medium">Last ({currency})</th>
               <th scope="col" className="px-2 py-1 text-right font-medium">1D</th>
               <th scope="col" className="px-3 py-1 text-right font-medium">1M</th>
             </tr>
@@ -386,7 +409,9 @@ function WatchlistMini({ className }: { className?: string }) {
             {wl.items.slice(0, 8).map((r) => (
               <tr key={r.id} className="border-b border-line/60 hover:bg-panel-2">
                 <td className="px-3 py-1"><RowSource sourceId={r.source_id} className="mr-1.5" /><Link to={`/asset/${r.id}`} className="font-medium text-ink hover:underline">{r.symbol}</Link></td>
-                <td className="num px-2 py-1 text-right">{fmtLevel(r.last, r.quote_type)}</td>
+                <td className="num px-2 py-1 text-right">
+                  {r.quote_type === "yield" ? fmtLevel(r.last, "yield") : format(r.last, r.currency, "price", { showSymbol: false })}
+                </td>
                 <td className="px-2 py-1 text-right"><Delta value={r.perf["1D"]} quoteType={r.quote_type} /></td>
                 <td className="px-3 py-1 text-right"><Delta value={r.perf["1M"]} quoteType={r.quote_type} /></td>
               </tr>

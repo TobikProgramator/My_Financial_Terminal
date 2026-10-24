@@ -195,17 +195,83 @@ class IngestionRun(Base):
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
-# --- user state ---------------------------------------------------------------------------------
+# --- user state & authentication ----------------------------------------------------------------
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    google_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=True)
+    name: Mapped[str] = mapped_column(String(160))
+    picture: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    last_login_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    preferences: Mapped["UserPreferences"] = relationship(
+        back_populates="user", cascade="all, delete-orphan", uselist=False
+    )
+    sessions: Mapped[list["UserSession"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    watchlists: Mapped[list["Watchlist"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    comparisons: Mapped[list["SavedComparison"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    notes: Mapped[list["ResearchNote"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+
+class UserPreferences(Base):
+    __tablename__ = "user_preferences"
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    display_currency: Mapped[str] = mapped_column(String(8), default="CZK")
+    preferred_region: Mapped[str] = mapped_column(String(16), default="Czechia")
+    default_landing_page: Mapped[str] = mapped_column(String(32), default="/")
+    default_timeframe: Mapped[str] = mapped_column(String(8), default="1Y")
+    chart_style: Mapped[str] = mapped_column(String(16), default="line")
+    dashboard_layout: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+
+    user: Mapped[User] = relationship(back_populates="preferences")
+
+
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    user: Mapped[User] = relationship(back_populates="sessions")
 
 
 class Watchlist(Base):
     __tablename__ = "watchlists"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     name: Mapped[str] = mapped_column(String(80))
     position: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
+    user: Mapped[User | None] = relationship(back_populates="watchlists")
     items: Mapped[list["WatchlistItem"]] = relationship(
         back_populates="watchlist",
         cascade="all, delete-orphan",
@@ -230,16 +296,24 @@ class SavedComparison(Base):
     __tablename__ = "saved_comparisons"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     name: Mapped[str] = mapped_column(String(80))
     instrument_ids: Mapped[list] = mapped_column(JSON)
     range: Mapped[str] = mapped_column(String(8), default="1Y")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    user: Mapped[User | None] = relationship(back_populates="comparisons")
 
 
 class ResearchNote(Base):
     __tablename__ = "research_notes"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     instrument_id: Mapped[str | None] = mapped_column(
         ForeignKey("instruments.id", ondelete="SET NULL"), nullable=True
     )
@@ -247,3 +321,5 @@ class ResearchNote(Base):
     body: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    user: Mapped[User | None] = relationship(back_populates="notes")
