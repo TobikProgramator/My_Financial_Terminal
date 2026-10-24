@@ -37,20 +37,44 @@ def sources(session: Session) -> dict[str, m.DataSource]:
     return {s.id: s for s in session.scalars(select(m.DataSource))}
 
 
-def provenance(src: m.DataSource | None, as_of: date | None) -> dict:
+# Days a series may lag today before a non-demo source is flagged stale. Daily data allows a long
+# weekend; periodic (monthly/quarterly) statistics are measured against their release cadence.
+STALE_AFTER_DAYS = {"realtime": 1, "delayed": 2, "eod": 4, "periodic": 45}
+UPDATE_FREQUENCY = {"realtime": "Real time", "delayed": "Delayed", "eod": "End of day", "periodic": "Periodic"}
+
+
+def staleness(src: m.DataSource | None, as_of: date | None, today: date | None = None) -> dict:
+    """Age of the latest observation and whether it is older than the source's cadence allows.
+
+    Simulated data is never reported as stale: it is fixed by construction and labelled as simulated.
+    """
+    if src is None or as_of is None:
+        return {"age_days": None, "stale": False}
+    age = ((today or date.today()) - as_of).days
+    limit = STALE_AFTER_DAYS.get(src.freshness, STALE_AFTER_DAYS["eod"])
+    return {"age_days": age, "stale": (not src.is_demo) and age > limit}
+
+
+def provenance(src: m.DataSource | None, as_of: date | None, today: date | None = None) -> dict:
     if src is None:
         return {"source_id": None, "source_name": "Unknown", "is_demo": True, "kind": "unknown",
-                "freshness": None, "as_of": as_of.isoformat() if as_of else None}
+                "freshness": None, "update_frequency": None, "as_of": as_of.isoformat() if as_of else None,
+                "retrieved_at": None, "age_days": None, "stale": False, "last_error": None}
     return {
         "source_id": src.id,
         "source_name": src.name,
         "is_demo": src.is_demo,
         "kind": src.kind,
         "freshness": src.freshness,
+        "update_frequency": UPDATE_FREQUENCY.get(src.freshness),
         "license_note": src.license_note,
         "url": src.url,
+        # observation time (latest data point) vs retrieval time (when we last ingested the source)
         "as_of": as_of.isoformat() if as_of else None,
+        "retrieved_at": src.last_success_at.isoformat() if src.last_success_at else None,
         "last_ingested_at": src.last_success_at.isoformat() if src.last_success_at else None,
+        "last_error": src.last_error,
+        **staleness(src, as_of, today),
     }
 
 
@@ -202,6 +226,35 @@ def related(session: Session, inst: m.Instrument) -> list[str]:
     return seen[:8]
 
 
+def macro_context(session: Session, inst: m.Instrument, news_rows: list, events: list, limit: int = 5) -> list[dict]:
+    """Indicators relevant to an instrument, each with the reason it is shown.
+
+    ``linked`` indicators are referenced by an intelligence item or calendar event that mentions the
+    instrument; ``region`` indicators merely share its region. Neither claims causation.
+    """
+    from app.services import macro  # local import: macro imports this module
+
+    linked: list[str] = []
+    for n in news_rows:
+        linked += list(n.related_indicators or [])
+    linked += [e.indicator_id for e in events if e.indicator_id]
+    ordered = list(dict.fromkeys(linked))
+    regional = [i.id for i in session.scalars(select(m.Indicator).where(m.Indicator.region == inst.region)
+                                              .order_by(m.Indicator.category, m.Indicator.name))]
+    srcs = sources(session)
+    out = []
+    for iid, reason in [(i, "linked") for i in ordered] + [(i, "region") for i in regional if i not in ordered]:
+        ind = session.get(m.Indicator, iid)
+        if ind is None or any(o["id"] == iid for o in out):
+            continue
+        row = macro.indicator_summary(session, ind, srcs)
+        out.append({"id": ind.id, "name": ind.name, "region": ind.region, "unit": ind.unit,
+                    "frequency": ind.frequency, "latest": row["latest"], "change": row["change"], "reason": reason})
+        if len(out) >= limit:
+            break
+    return out
+
+
 def detail(session: Session, instrument_id: str) -> dict | None:
     inst = session.get(m.Instrument, instrument_id.upper())
     if inst is None:
@@ -215,6 +268,9 @@ def detail(session: Session, instrument_id: str) -> dict | None:
     base["profile"] = inst.profile or {}
     base["fundamentals"] = fundamentals(inst, base.get("last"))
     base["provenance"] = provenance(srcs.get(s.source_id if s else inst.source_id), s.last_date if s else None)
+    from app.services.coverage import real_source_status  # local import: coverage imports providers
+    base["provenance"]["real_source"] = real_source_status(session, "instrument", inst.id,
+                                                           s.source_id if s else inst.source_id)
     base["related"] = [summary(session.get(m.Instrument, r), series.get(r), 30) for r in related(session, inst)]
 
     stats: dict = {}
@@ -262,39 +318,52 @@ def detail(session: Session, instrument_id: str) -> dict | None:
     base["events"] = [{"id": e.id, "title": e.title, "scheduled_at": e.scheduled_at.isoformat(),
                        "kind": e.kind, "importance": e.importance, "region": e.region}
                       for e in events if as_of is None or e.scheduled_at.date() > as_of][:5]
+    base["macro_context"] = macro_context(session, inst, news_rows, events)
     notes = session.scalars(select(m.ResearchNote).where(m.ResearchNote.instrument_id == inst.id))
     base["notes"] = [{"id": n.id, "title": n.title, "body": n.body, "updated_at": n.updated_at.isoformat()
                       if n.updated_at else None} for n in notes]
     return base
 
 
-def history(session: Session, instrument_id: str, range_key: str = "1Y") -> dict | None:
+SMA_PERIODS = (20, 50, 200)
+
+
+def history(session: Session, instrument_id: str, range_key: str = "1Y", interval: str = "D",
+            sma: tuple[int, ...] = ()) -> dict | None:
     inst = session.get(m.Instrument, instrument_id.upper())
     if inst is None:
         return None
     s = cache.get(session, inst.id)
     if s is None or not s.dates:
-        return {"id": inst.id, "range": range_key, "quote_type": inst.quote_type, "bars": [],
-                "change": None, "data_status": "missing"}
-    start = an.range_start(range_key, s.dates[-1], s.dates[0])
-    i0 = an.index_at_or_before(s.dates, start) or 0
-    bars = []
-    for i in range(i0, len(s.dates)):
-        bars.append({
-            "t": s.dates[i].isoformat(),
-            "o": _num(s.open[i]), "h": _num(s.high[i]), "l": _num(s.low[i]), "c": _num(s.close[i]),
-            "v": _num(s.volume[i], 0),
-        })
-    window = s.close[i0:]
+        return {"id": inst.id, "range": range_key, "interval": interval, "quote_type": inst.quote_type, "bars": [],
+                "change": None, "data_status": "missing", "available_ranges": [], "overlays": {}}
+    dates, o, h, low, c, v = an.resample(s.dates, s.open, s.high, s.low, s.close, s.volume, interval)
+    start = an.range_start(range_key, dates[-1], dates[0])
+    i0 = an.index_at_or_before(dates, start) or 0
+    bars = [{"t": dates[i].isoformat(), "o": _num(o[i]), "h": _num(h[i]), "l": _num(low[i]), "c": _num(c[i]),
+             "v": _num(v[i], 0)} for i in range(i0, len(dates))]
+    # moving averages are computed on the full history, then cut to the window, so the first visible
+    # value already reflects the preceding periods
+    overlays = {}
+    for n in sma:
+        vals = an.sma(np.asarray(c, dtype=float), n)[i0:]
+        overlays[f"sma{n}"] = [None if not np.isfinite(x) else round(float(x), 6) for x in vals]
+    window = np.asarray(c[i0:], dtype=float)
     return {
         "id": inst.id,
         "range": range_key,
+        "interval": interval,
         "quote_type": inst.quote_type,
         "currency": inst.currency,
         "bars": bars,
-        "change": an.change(s.close, i0, len(s.close) - 1, inst.quote_type),
+        "overlays": overlays,
+        "change": an.change(np.asarray(c, dtype=float), i0, len(c) - 1, inst.quote_type),
         "high": _num(float(np.nanmax(window))),
         "low": _num(float(np.nanmin(window))),
         "truncated": s.dates[0] > start,
+        "first_date": s.dates[0].isoformat(),
+        "available_ranges": an.available_ranges(s.dates[0], s.dates[-1]),
+        "has_ohlc": bool(np.isfinite(s.open).any()),
+        "has_volume": bool(np.isfinite(s.volume).any()),
         "data_status": "ok",
     }

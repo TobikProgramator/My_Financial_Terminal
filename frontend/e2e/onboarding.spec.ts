@@ -4,7 +4,7 @@ test("first launch shows the welcome screen, the tour can be started, navigated,
   await page.goto("/");
   const welcome = page.getByTestId("welcome");
   await expect(welcome).toBeVisible();
-  await expect(welcome.getByText("A unified research terminal for global markets.")).toBeVisible();
+  await expect(welcome.getByText("Learn how the financial world fits together.")).toBeVisible();
   await expect(welcome.getByRole("button", { name: "Explore dashboard" })).toBeVisible();
 
   await welcome.getByRole("button", { name: "Start interactive demo" }).click();

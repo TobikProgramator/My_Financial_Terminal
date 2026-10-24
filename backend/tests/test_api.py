@@ -123,3 +123,77 @@ def test_search(client):
     items = client.get("/api/search?q=brno").json()["items"]
     assert items and items[0]["type"] == "region"
     assert client.get("/api/search?q=nvd").json()["items"][0]["id"] == "NVDA"
+
+
+def test_instrument_macro_context_marks_why_each_indicator_is_shown(client):
+    d = client.get("/api/instruments/NVDA").json()
+    ctx = d["macro_context"]
+    assert 1 <= len(ctx) <= 5
+    assert {c["reason"] for c in ctx} <= {"linked", "region"}
+    assert all(c["latest"] is not None for c in ctx)
+    # linked indicators (referenced by items/events that mention NVDA) come before region-only ones
+    reasons = [c["reason"] for c in ctx]
+    assert reasons == sorted(reasons, key=lambda r: r != "linked")
+
+
+def test_indicator_detail_links_to_instruments_and_news(client):
+    d = client.get("/api/indicators/FED_FUNDS").json()
+    assert "news" in d and "related_instruments" in d
+    assert all({"id", "name", "mentions"} <= set(r) for r in d["related_instruments"])
+    assert all(isinstance(n["id"], str) for n in d["news"])
+
+
+def test_anomalies_carry_news_counts_not_explanations(client):
+    a = client.get("/api/dashboard").json()["anomalies"]
+    assert a and all(isinstance(x["news_count"], int) and x["news_count"] >= 0 for x in a)
+    tsla = next(x for x in a if x["instrument_id"] == "TSLA")
+    assert tsla["news_count"] >= 1
+
+
+def test_search_finds_intelligence_items(client):
+    items = client.get("/api/search?q=fed cut").json()["items"]
+    assert any(i["type"] == "news" and i["href"].startswith("/intelligence?item=") for i in items)
+
+
+def test_provenance_reports_retrieval_and_cadence(client):
+    p = client.get("/api/instruments/SPX").json()["provenance"]
+    assert p["update_frequency"] == "End of day" and p["stale"] is False and p["is_demo"] is True
+    assert "as_of" in p and "retrieved_at" in p
+
+
+def test_compare_currency_conversion_uses_same_day_fx(client):
+    native = client.get("/api/compare?ids=PX,SPX&range=1Y").json()
+    conv = client.get("/api/compare?ids=PX,SPX&range=1Y&currency=USD").json()
+    assert conv["currency"] == "USD"
+    px_n, px_c = native["absolute_series"]["PX"], conv["absolute_series"]["PX"]
+    eurczk = client.get("/api/instruments/EURCZK/history?range=1Y").json()["bars"]
+    eurusd = client.get("/api/instruments/EURUSD/history?range=1Y").json()["bars"]
+    d = conv["dates"][-1]
+    czk = next(b["c"] for b in reversed(eurczk) if b["t"] <= d)
+    usd = next(b["c"] for b in reversed(eurusd) if b["t"] <= d)
+    assert abs(px_c[-1] - px_n[-1] * usd / czk) / px_c[-1] < 1e-6
+    assert conv["absolute_series"]["SPX"] == native["absolute_series"]["SPX"]  # already USD: untouched
+    assert any(w["code"] == "fx_converted" for w in conv["warnings"])
+    assert next(r for r in conv["metrics"] if r["id"] == "PX")["currency"] == "USD"
+
+
+def test_compare_relative_and_rolling_correlation_against_a_benchmark(client):
+    c = client.get("/api/compare?ids=NVDA,SPX&range=1Y&benchmark=SPX&window=63").json()
+    assert c["benchmark"] == "SPX"
+    rel, nv, sp = c["relative_series"]["NVDA"], c["price_series"]["NVDA"], c["price_series"]["SPX"]
+    assert abs(rel[-1] - nv[-1] / sp[-1] * 100) < 0.01 and abs(rel[0] - 100) < 1e-6
+    roll = c["rolling_correlation"]["NVDA"]
+    assert len(roll) == len(c["dates"]) and roll[0] is None
+    assert roll[-1] is not None and -1 <= roll[-1] <= 1
+    assert sum(v is None for v in roll) >= 62  # undefined until the window is full
+    assert client.get("/api/compare?ids=NVDA&currency=XYZ").status_code == 422
+
+
+def test_history_intervals_overlays_and_available_ranges(client):
+    h = client.get("/api/instruments/SPX/history?range=1Y&interval=W&sma=20,50").json()
+    assert h["interval"] == "W" and 50 <= len(h["bars"]) <= 54
+    assert set(h["overlays"]) == {"sma20", "sma50"} and len(h["overlays"]["sma50"]) == len(h["bars"])
+    assert h["overlays"]["sma50"][-1] is not None  # computed on full history, so defined inside the window
+    assert "MAX" in h["available_ranges"] and "1D" not in h["available_ranges"]
+    assert client.get("/api/instruments/SPX/history?sma=7").status_code == 422
+    assert client.get("/api/instruments/SPX/history?interval=H").status_code == 422

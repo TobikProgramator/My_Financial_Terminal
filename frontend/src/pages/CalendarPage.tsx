@@ -31,7 +31,7 @@ export function CalendarPage() {
   return (
     <div className="space-y-3">
       <div>
-        <h1 className="text-[17px] font-semibold tracking-tight">Economic calendar &amp; macro</h1>
+        <h1 className="page-title">Economic calendar &amp; macro</h1>
         <p className="text-[12px] text-muted">
           Scheduled releases and decisions around {asOf ? fmtDate(asOf) : "the data date"}. Dates and consensus figures are illustrative; previous/actual values come from the indicator series. <DemoTag className="ml-1 align-middle" />
         </p>
@@ -71,7 +71,7 @@ function EventsTable({ events, asOf }: { events: CalendarEvent[]; asOf: string }
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[720px] text-[12px]">
-        <thead className="border-b border-line text-[10.5px] tracking-wider text-muted uppercase">
+        <thead className="border-b border-line text-[11px] tracking-wider text-muted uppercase">
           <tr>
             <th scope="col" className="px-3 py-1.5 text-left font-medium">Date (UTC)</th>
             <th scope="col" className="px-2 py-1.5 text-left font-medium">Region</th>
@@ -91,7 +91,7 @@ function EventsTable({ events, asOf }: { events: CalendarEvent[]; asOf: string }
               <Fragment key={e.id}>
                 {showDivider && (
                   <tr aria-label="Data date">
-                    <td colSpan={7} className="border-y border-accent/40 bg-accent/5 px-3 py-1 text-[10.5px] font-semibold tracking-wider text-accent uppercase">
+                    <td colSpan={7} className="border-y border-line-strong bg-panel-2 px-3 py-1 text-[11px] font-semibold tracking-wider text-ink-2 uppercase">
                       Data as of {fmtDate(asOf)} · upcoming
                     </td>
                   </tr>
@@ -105,9 +105,9 @@ function EventsTable({ events, asOf }: { events: CalendarEvent[]; asOf: string }
                       <span className={e.status === "upcoming" ? "text-ink" : ""}>{e.title}</span>
                     </span>
                     {(e.related_instruments.length > 0 || e.notes) && (
-                      <span className="mt-0.5 flex flex-wrap items-center gap-1 pl-5 text-[10.5px] text-muted">
+                      <span className="mt-0.5 flex flex-wrap items-center gap-1 pl-5 text-[11px] text-muted">
                         {e.related_instruments.slice(0, 5).map((r) => (
-                          <Link key={r} to={`/asset/${r}`} className="rounded-[3px] bg-panel-2 px-1 text-ink-2 hover:text-ink">{r}</Link>
+                          <Link key={r} to={`/asset/${r}`} className="rounded-[4px] bg-panel-2 px-1 text-ink-2 hover:text-ink">{r}</Link>
                         ))}
                         {e.notes && <span>{e.notes}</span>}
                       </span>
@@ -116,7 +116,7 @@ function EventsTable({ events, asOf }: { events: CalendarEvent[]; asOf: string }
                   <td className="px-2"><ImportanceDots n={e.importance} /></td>
                   <td className="num px-2 text-right">
                     {e.actual !== null ? (
-                      <span className={clsx("font-medium", surprise === null || surprise === 0 ? "text-ink" : "text-accent")}
+                      <span className={clsx("font-medium", "text-ink")}
                         data-tip={surprise !== null && surprise !== 0 ? `${surprise > 0 ? "Above" : "Below"} consensus by ${fmtNum(Math.abs(surprise), 2)}` : "In line with consensus"}>
                         {fmtEventValue(e.actual, e.unit)}{surprise !== null && surprise !== 0 && (surprise > 0 ? " ▲" : " ▼")}
                       </span>
@@ -130,7 +130,7 @@ function EventsTable({ events, asOf }: { events: CalendarEvent[]; asOf: string }
           })}
         </tbody>
       </table>
-      <p className="px-3 py-1.5 text-[10.5px] text-muted">▲/▼ marks a surprise versus consensus. Times in UTC.</p>
+      <p className="px-3 py-1.5 text-[12px] text-muted">▲/▼ marks a surprise versus consensus. Times in UTC.</p>
     </div>
   );
 }
@@ -151,14 +151,41 @@ function IndicatorDetail({ id }: { id: string }) {
       <TimeChart series={series} format={fmt} step={data.frequency === "D"} height={220} legend={false}
         ariaLabel={`${data.name} history`} />
       <div className="grid grid-cols-3 gap-px border-t border-line bg-line text-[12px]">
-        <div className="bg-panel px-3 py-2"><div className="text-[10.5px] text-muted uppercase">Latest</div>
+        <div className="bg-panel px-3 py-2"><div className="text-[11px] text-muted uppercase">Latest</div>
           <div className="num text-ink">{data.latest ? `${fmtEventValue(data.latest.value, data.unit)} · ${fmtPeriod(data.latest.period, data.frequency)}` : "—"}</div></div>
-        <div className="bg-panel px-3 py-2"><div className="text-[10.5px] text-muted uppercase">Previous</div>
+        <div className="bg-panel px-3 py-2"><div className="text-[11px] text-muted uppercase">Previous</div>
           <div className="num text-ink">{data.previous ? fmtEventValue(data.previous.value, data.unit) : "—"}</div></div>
-        <div className="bg-panel px-3 py-2"><div className="text-[10.5px] text-muted uppercase">A year earlier</div>
+        <div className="bg-panel px-3 py-2"><div className="text-[11px] text-muted uppercase">A year earlier</div>
           <div className="num text-ink">{data.year_ago ? fmtEventValue(data.year_ago.value, data.unit) : "—"}</div></div>
       </div>
-      {data.description && <p className="border-t border-line px-3 py-2 text-[11.5px] text-muted">{data.description}</p>}
+      {data.description && <p className="border-t border-line px-3 py-2 text-[12px] text-muted">{data.description}</p>}
+      {((data.related_instruments?.length ?? 0) > 0 || (data.news?.length ?? 0) > 0) && (
+        <div className="space-y-2 border-t border-line px-3 py-2.5 text-[12px]">
+          {(data.related_instruments?.length ?? 0) > 0 && (
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="mr-1 text-muted">Instruments in related coverage</span>
+              {data.related_instruments!.map((r) => (
+                <Link key={r.id} to={`/asset/${r.id}`} data-tip={`${r.name} · ${r.mentions} mention${r.mentions === 1 ? "" : "s"}`}
+                  className="rounded-[4px] border border-line-strong px-1.5 py-0.5 text-ink hover:bg-panel-3">{r.id}</Link>
+              ))}
+              {data.related_instruments!.length > 1 && (
+                <Link to={`/compare?ids=${data.related_instruments!.slice(0, 6).map((r) => r.id).join(",")}&range=1Y`}
+                  className="px-1 text-accent hover:underline">Compare →</Link>
+              )}
+            </div>
+          )}
+          {(data.news?.length ?? 0) > 0 && (
+            <ul className="space-y-0.5">
+              {data.news!.map((n) => (
+                <li key={n.id}>
+                  <Link to={`/intelligence?item=${n.id}`} className="text-ink-2 hover:text-ink">{n.headline}</Link>
+                  <span className="num ml-2 text-muted">{fmtDate(n.published_at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </Panel>
   );
 }

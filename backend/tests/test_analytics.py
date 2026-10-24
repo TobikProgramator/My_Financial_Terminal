@@ -68,3 +68,26 @@ def test_zscore_flags_outlier():
     r[-1] = 0.08
     prices = 100 * np.exp(np.cumsum(np.concatenate([[0], r])))
     assert an.zscore_last(prices, "price") > 5
+
+
+def test_sma_and_resample_never_invent_ohlc():
+    from datetime import date
+
+    import numpy as np
+
+    from app.services import analytics as an
+
+    x = np.array([1.0, 2, 3, 4, 5])
+    assert list(an.sma(x, 3)[2:]) == [2.0, 3.0, 4.0] and np.isnan(an.sma(x, 3)[:2]).all()
+    days = [date(2026, 10, d) for d in (19, 20, 21, 22, 23, 26, 27)]
+    nan = np.full(7, np.nan)
+    c = np.arange(1.0, 8.0)
+    d, o, h, lo, cc, v = an.resample(days, nan, nan, nan, c, nan, "W")
+    assert d == [date(2026, 10, 23), date(2026, 10, 27)] and list(cc) == [5.0, 7.0]
+    assert np.isnan(o).all() and np.isnan(h).all()  # closes only in -> no fabricated weekly ranges
+    o2 = c - 0.5
+    h2 = c + 1
+    l2 = c - 1
+    d, o, h, lo, cc, v = an.resample(days, o2, h2, l2, c, np.ones(7), "W")
+    assert o[0] == 0.5 and h[0] == 6.0 and lo[0] == 0.0 and v[0] == 5.0
+    assert an.available_ranges(date(2025, 10, 25), date(2026, 10, 24)) == ["1W", "1M", "3M", "6M", "YTD", "1Y", "MAX"]

@@ -46,6 +46,55 @@ def range_start(range_key: str, as_of: date, first: date) -> date:
     return _sub_months(as_of, months)
 
 
+def available_ranges(first: date, last: date, keys: tuple[str, ...] = ("1W", "1M", "3M", "6M", "YTD", "1Y", "3Y",
+                                                                     "5Y", "MAX")) -> list[str]:
+    """Ranges the stored history actually covers (MAX always). Daily data has no intraday range.
+
+    A week of slack allows for holidays and the 365-day windows some providers serve, so a series that
+    starts a day after "one year ago" still offers 1Y; it never offers 3Y on one year of data.
+    """
+    return [k for k in keys if k == "MAX" or range_start(k, last, first) >= first - timedelta(days=7)]
+
+
+def sma(values: np.ndarray, n: int) -> np.ndarray:
+    """Simple moving average of the last ``n`` observations; NaN until ``n`` finite values exist."""
+    out = np.full(len(values), np.nan)
+    if n <= 0 or len(values) < n:
+        return out
+    for i in range(n - 1, len(values)):
+        w = values[i - n + 1:i + 1]
+        if np.isfinite(w).all():
+            out[i] = float(w.mean())
+    return out
+
+
+def resample(dates: list[date], o, h, low, c, v, interval: str):
+    """Aggregate daily bars into weekly (ISO week) or monthly bars.
+
+    Open/high/low are only produced when every underlying day has them; a source that publishes
+    closes only (fixings, yields, daily crypto snapshots) never gets fabricated intraperiod ranges.
+    Volume is summed when present. Each bar is dated by its last trading day.
+    """
+    if interval == "D":
+        return dates, o, h, low, c, v
+    key = (lambda d: d.isocalendar()[:2]) if interval == "W" else (lambda d: (d.year, d.month))
+    groups: dict = {}
+    for i, d in enumerate(dates):
+        groups.setdefault(key(d), []).append(i)
+    nd, no, nh, nl, nc, nv = [], [], [], [], [], []
+    for idx in groups.values():
+        has_ohlc = all(math.isfinite(o[i]) and math.isfinite(h[i]) and math.isfinite(low[i]) for i in idx)
+        nd.append(dates[idx[-1]])
+        nc.append(c[idx[-1]])
+        no.append(o[idx[0]] if has_ohlc else np.nan)
+        nh.append(max(h[i] for i in idx) if has_ohlc else np.nan)
+        nl.append(min(low[i] for i in idx) if has_ohlc else np.nan)
+        vs = [v[i] for i in idx if math.isfinite(v[i])]
+        nv.append(float(sum(vs)) if vs else np.nan)
+    arr = np.array
+    return nd, arr(no), arr(nh), arr(nl), arr(nc), arr(nv)
+
+
 def index_at_or_before(dates: list[date], d: date) -> int | None:
     i = bisect.bisect_right(dates, d) - 1
     return i if i >= 0 else None
@@ -163,6 +212,29 @@ def align(series: dict[str, tuple[list[date], np.ndarray, str]], start: date, en
         out[key] = arr
         filled[key] = n_fill
     return calendar, out, filled
+
+
+def sample_on(calendar: list[date], dates: list[date], vals: np.ndarray) -> np.ndarray:
+    """Values of one series on a given calendar, forward-filled; NaN before its first observation."""
+    out = np.full(len(calendar), np.nan)
+    j, last = 0, np.nan
+    for k, d in enumerate(calendar):
+        while j < len(dates) and dates[j] <= d:
+            last = vals[j]
+            j += 1
+        out[k] = last
+    return out
+
+
+def rolling_correlation(x: np.ndarray, y: np.ndarray, window: int) -> np.ndarray:
+    """Correlation over a trailing window; NaN until the window holds enough paired observations."""
+    out = np.full(len(x), np.nan)
+    for i in range(window - 1, len(x)):
+        a, b = x[i - window + 1:i + 1], y[i - window + 1:i + 1]
+        mask = np.isfinite(a) & np.isfinite(b)
+        if mask.sum() >= max(10, int(window * 0.8)) and np.std(a[mask]) > 0 and np.std(b[mask]) > 0:
+            out[i] = float(np.corrcoef(a[mask], b[mask])[0, 1])
+    return out
 
 
 def correlation_matrix(changes: dict[str, np.ndarray]) -> dict[str, dict[str, float | None]]:

@@ -1,3 +1,4 @@
+import type { CompareOptions } from "./types";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 
@@ -7,11 +8,11 @@ export const useInstruments = (p: Parameters<typeof api.instruments>[0]) =>
   useQuery({ queryKey: ["instruments", p], queryFn: () => api.instruments(p), placeholderData: keepPreviousData });
 export const useInstrument = (id: string) =>
   useQuery({ queryKey: ["instrument", id], queryFn: () => api.instrument(id), enabled: !!id });
-export const useHistory = (id: string, range: string) =>
-  useQuery({ queryKey: ["history", id, range], queryFn: () => api.history(id, range), enabled: !!id,
+export const useHistory = (id: string, range: string, interval: "D" | "W" | "M" = "D", sma: number[] = []) =>
+  useQuery({ queryKey: ["history", id, range, interval, sma], queryFn: () => api.history(id, range, interval, sma), enabled: !!id,
              placeholderData: keepPreviousData });
-export const useCompare = (ids: string[], range: string) =>
-  useQuery({ queryKey: ["compare", ids, range], queryFn: () => api.compare(ids, range), enabled: ids.length > 0,
+export const useCompare = (ids: string[], range: string, opts: CompareOptions = {}) =>
+  useQuery({ queryKey: ["compare", ids, range, opts], queryFn: () => api.compare(ids, range, opts), enabled: ids.length > 0,
              placeholderData: keepPreviousData });
 export const useNews = (p: Parameters<typeof api.news>[0] = {}) =>
   useQuery({ queryKey: ["news", p], queryFn: () => api.news(p) });

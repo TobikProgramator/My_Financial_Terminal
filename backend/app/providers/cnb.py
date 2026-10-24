@@ -93,6 +93,7 @@ def parse_daily_file(text: str) -> tuple[date, dict[str, float]]:
 
 class CNBFxProvider(Provider):
     source = CNB_SOURCE
+    covers_instruments = ("EURCZK", "USDCZK")
 
     def __init__(self, years: list[int], timeout: float = 10.0, client: httpx.Client | None = None):
         self.years = years

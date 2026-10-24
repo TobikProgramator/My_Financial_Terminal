@@ -22,7 +22,16 @@ SNAPSHOT = {
 }
 CROSS_ASSET = ["SPX", "NDX", "SX5E", "PX", "N225", "VWCE", "EEM", "TLT", "BTC", "ETH", "XAU", "BRENT", "HG",
                "EURUSD", "EURCZK", "US10Y", "CZ10Y"]
-KEY_INDICATORS = ["FED_FUNDS", "ECB_DFR", "CNB_REPO", "US_CPI", "EA_HICP", "CZ_CPI", "US_UNRATE", "CZ_GDP"]
+KEY_INDICATORS = ["FED_FUNDS", "ECB_DFR", "CNB_REPO", "US_CPI", "EA_HICP", "CZ_HICP", "US_UNRATE", "CZ_GDP"]
+FALLBACK_INDICATORS = {"CZ_HICP": "CZ_CPI"}  # without the Eurostat feed, show the (simulated) national CPI
+
+
+def _mention_counts(session: Session) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for n in session.scalars(select(m.NewsItem)):
+        for iid in n.related_instruments or []:
+            counts[iid] = counts.get(iid, 0) + 1
+    return counts
 
 
 def anomalies(session: Session, lookback_sessions: int = 5, limit: int = 8) -> list[dict]:
@@ -70,6 +79,10 @@ def anomalies(session: Session, lookback_sessions: int = 5, limit: int = 8) -> l
         if key not in seen:
             seen.add(key)
             unique.append(a)
+    mentions = _mention_counts(session)
+    for a in unique:
+        # a pointer to related coverage only; never an explanation of the move
+        a["news_count"] = mentions.get(a["instrument_id"], 0)
     return unique[:limit]
 
 
@@ -95,7 +108,8 @@ def dashboard(session: Session) -> dict:
         "snapshot": snapshot,
         "cross_asset": cross,
         "breadth": {"up": up, "down": down, "total": len(all_rows)},
-        "indicators": [ind_rows[i] for i in KEY_INDICATORS if i in ind_rows],
+        "indicators": [ind_rows[i] for i in (k if k in ind_rows else FALLBACK_INDICATORS.get(k, k)
+                                             for k in KEY_INDICATORS) if i in ind_rows],
         "news": intelligence.list_items(session, limit=5),
         "events": upcoming,
         "anomalies": anomalies(session),

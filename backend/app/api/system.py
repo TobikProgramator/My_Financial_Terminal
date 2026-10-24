@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 from app import models as m
 from app.config import get_settings
 from app.db import get_session
+from app.ingestion.pipeline import refresh_real
+from app.services import coverage
 from app.services.market import market_as_of
 
 router = APIRouter(tags=["system"])
@@ -19,11 +21,20 @@ def health():
 def meta(session: Session = Depends(get_session)):
     srcs = list(session.scalars(select(m.DataSource)))
     runs = list(session.scalars(select(m.IngestionRun).order_by(m.IngestionRun.id.desc()).limit(10)))
-    used = set(session.scalars(select(m.Instrument.source_id).distinct()))
-    live_sources = [s for s in srcs if not s.is_demo and s.id in used and s.last_error is None]
+    used = set(session.scalars(select(m.PriceBar.source_id).distinct())) | \
+        set(session.scalars(select(m.IndicatorObservation.source_id).distinct()))
+    real_in_use = [s for s in srcs if not s.is_demo and s.id in used]
+    any_demo = any(s.is_demo and s.id in used for s in srcs)
+    catalogue = coverage.catalogue()
+    enabled = {c["source_id"] for c in catalogue if c["enabled"]}
     as_of = market_as_of(session)
     return {
-        "mode": "mixed" if live_sources else "demo",
+        # demo: everything simulated; mixed: some series real; real: no simulated series in use
+        "mode": "demo" if not real_in_use else ("mixed" if any_demo else "real"),
+        "real_sources": [s.id for s in real_in_use],
+        "provider_errors": [{"source_id": s.id, "name": s.name, "error": s.last_error} for s in srcs
+                            if s.last_error and s.id in enabled],
+        "coverage": catalogue,
         "as_of": as_of.isoformat() if as_of else None,
         "sources": [{"id": s.id, "name": s.name, "kind": s.kind, "is_demo": s.is_demo, "freshness": s.freshness,
                      "url": s.url, "license_note": s.license_note,
@@ -32,9 +43,18 @@ def meta(session: Session = Depends(get_session)):
         "ingestion_runs": [{"id": r.id, "source_id": r.source_id, "status": r.status, "records": r.records,
                             "rejected": r.rejected, "message": r.message,
                             "started_at": r.started_at.isoformat()} for r in runs],
-        "providers": {"cnb_fx": {"enabled": get_settings().enable_cnb_fx,
-                                 "description": "Czech National Bank daily FX fixing (EUR/CZK, USD/CZK)"}},
+        "providers": {c["source_id"]: {
+            "enabled": c["enabled"], "setting": c["setting"],
+            "description": f"{c['name']}: " + ", ".join(c["instruments"] + c["indicators"])} for c in catalogue},
     }
+
+
+@router.post("/refresh")
+def refresh(session: Session = Depends(get_session)):
+    """Re-fetch every enabled real source now. Failures are recorded per source and never remove data."""
+    runs = refresh_real(session, get_settings())
+    return {"runs": [{"source_id": r.source_id, "status": r.status, "records": r.records, "message": r.message}
+                     for r in runs]}
 
 
 @router.get("/search")
@@ -57,5 +77,9 @@ def search(q: str, limit: int = 12, session: Session = Depends(get_session)):
         if ql in f"{r.name} {r.name_local} {r.capital_city}".lower():
             out.append((3, {"type": "region", "id": r.id, "label": f"{r.name} real estate", "sub": r.name_local,
                             "href": f"/real-estate?region={r.id}"}))
+    for n in session.scalars(select(m.NewsItem).order_by(m.NewsItem.published_at.desc())):
+        if ql in f"{n.headline} {n.summary}".lower():
+            out.append((4, {"type": "news", "id": n.id, "label": n.headline, "sub": "intelligence",
+                            "href": f"/intelligence?item={n.id}"}))
     out.sort(key=lambda x: (x[0], x[1]["label"]))
     return {"items": [o for _, o in out[:limit]]}

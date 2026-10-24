@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-24T18:39:32.319361Z",
+  "title": "Design System: TS Financial Intelligence",
+  "extensions": {
+    "colorMeta": {},
+    "typographyMeta": {
+      "numeric": {
+        "displayName": "Numeric",
+        "purpose": "Every figure, mono with tabular numerals."
+      }
+    },
+    "shadows": [
+      {
+        "name": "tooltip",
+        "value": "0 6px 18px rgb(0 0 0 / 0.45)",
+        "purpose": "Floating data-tip tooltips."
+      },
+      {
+        "name": "tour-card",
+        "value": "0 18px 48px rgb(0 0 0 / 0.6)",
+        "purpose": "Guided-tour card."
+      }
+    ],
+    "motion": [
+      {
+        "name": "tour-pulse",
+        "value": "pulse-ring 1.6s ease-out infinite",
+        "purpose": "Amber spotlight pulse; disabled under reduced motion."
+      },
+      {
+        "name": "color-transition",
+        "value": "transition-colors (150ms default)",
+        "purpose": "Button and segmented hover."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single main action in a panel.",
+      "html": "<button class=\"ds-btn-primary\">Add to watchlist</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 10px;border-radius:4px;font:500 12px var(--font-sans);cursor:pointer;transition:background-color .15s;border:0;background:#4c8dff;color:#0b0f14}.ds-btn-primary:hover{background:#4c8dff}.ds-btn-primary:focus-visible{outline:2px solid #4c8dff;outline-offset:1px}"
+    },
+    {
+      "name": "Subtle Button",
+      "kind": "button",
+      "refersTo": "button-subtle",
+      "description": "Default secondary action.",
+      "html": "<button class=\"ds-btn-subtle\">Compare</button>",
+      "css": ".ds-btn-subtle{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 10px;border-radius:4px;font:500 12px var(--font-sans);cursor:pointer;transition:background-color .15s;border:1px solid #263241;background:#1b2430;color:#e8edf3}.ds-btn-subtle:hover{background:#1b2430}.ds-btn-subtle:focus-visible{outline:2px solid #4c8dff;outline-offset:1px}"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "chip",
+      "refersTo": "segmented",
+      "description": "Range and view switcher with an amber underline on the active option.",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\" aria-label=\"Range\"><button role=\"radio\" aria-checked=\"false\">1M</button><button role=\"radio\" aria-checked=\"true\">1Y</button><button role=\"radio\" aria-checked=\"false\">5Y</button></div>",
+      "css": ".ds-seg{display:inline-flex;padding:2px;border:1px solid #263241;border-radius:4px;background:#0b0f14}.ds-seg button{border:0;background:transparent;color:#8b98a9;padding:2px 8px;border-radius:3px;font:500 11.5px var(--font-mono);cursor:pointer}.ds-seg button:hover{color:#8b98a9}.ds-seg button[aria-checked=true]{background:#1b2430;color:#e8edf3;box-shadow:inset 0 -1px 0 #4c8dff}.ds-seg button:focus-visible{outline:2px solid #4c8dff;outline-offset:1px}"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "Global search trigger with a keyboard hint.",
+      "html": "<button class=\"ds-search\"><span class=\"ds-search-label\">Search instruments, indicators, regions\u2026</span><kbd>Ctrl K</kbd></button>",
+      "css": ".ds-search{display:flex;align-items:center;gap:8px;width:320px;height:32px;padding:0 10px;border:1px solid #263241;border-radius:4px;background:#131a23;color:#8b98a9;font:12.5px var(--font-sans);text-align:left;cursor:pointer}.ds-search:hover{border-color:#263241}.ds-search:focus-visible{outline:2px solid #4c8dff;outline-offset:1px}.ds-search-label{flex:1}.ds-search kbd{font:10px var(--font-mono);color:#8b98a9;background:#1b2430;border:1px solid #263241;border-radius:3px;padding:0 4px}"
+    },
+    {
+      "name": "Navigation Item",
+      "kind": "nav",
+      "refersTo": "panel",
+      "description": "Sidebar link; the active item takes the amber treatment.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\" href=\"#\">Markets</a><a class=\"ds-nav-item is-active\" href=\"#\">Overview</a></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:1px;width:190px}.ds-nav-item{padding:6px 10px;border-radius:4px;color:#8b98a9;font:12.5px var(--font-sans);text-decoration:none}.ds-nav-item:hover{background:#1b2430;color:#e8edf3}.ds-nav-item.is-active{background:#1b2430;color:#4c8dff}.ds-nav-item:focus-visible{outline:2px solid #4c8dff;outline-offset:1px}"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Square, hairline-bordered container with an uppercase header.",
+      "html": "<section class=\"ds-panel\"><header><h2>Cross-asset snapshot</h2><span class=\"ds-sim\">Simulated</span></header><div class=\"ds-panel-body\"><span class=\"ds-num\">5,284.17</span> <span class=\"ds-up\">+0.62%</span></div></section>",
+      "css": ".ds-panel{width:280px;border:1px solid #263241;background:#131a23;color:#e8edf3}.ds-panel header{display:flex;justify-content:space-between;align-items:center;min-height:36px;padding:6px 12px;border-bottom:1px solid #263241}.ds-panel h2{margin:0;font:600 11px var(--font-sans);letter-spacing:.08em;text-transform:uppercase;color:#8b98a9}.ds-panel-body{padding:12px}.ds-num{font:13px var(--font-mono);font-variant-numeric:tabular-nums}.ds-up{font:13px var(--font-mono);color:#35c98b}.ds-sim{padding:1px 6px;border:1px solid rgba(232,237,243,.4);border-radius:3px;font:600 10px var(--font-sans);letter-spacing:.08em;text-transform:uppercase;color:#e8edf3;background-image:repeating-linear-gradient(135deg,rgba(232,237,243,.16) 0 2px,transparent 2px 6px)}"
+    },
+    {
+      "name": "Simulated Tag",
+      "kind": "chip",
+      "refersTo": "simulated-tag",
+      "description": "Marks any simulated value; hatch pattern plus violet text.",
+      "html": "<span class=\"ds-sim\">Simulated</span>",
+      "css": ".ds-sim{display:inline-flex;padding:1px 6px;border:1px solid rgba(232,237,243,.4);border-radius:3px;font:600 10px var(--font-sans);letter-spacing:.08em;text-transform:uppercase;color:#e8edf3;background-image:repeating-linear-gradient(135deg,rgba(232,237,243,.16) 0 2px,transparent 2px 6px)}"
+    },
+    {
+      "name": "Tour Card",
+      "kind": "custom",
+      "refersTo": "tour-card",
+      "description": "Guided-tour step card with progress, why-it-matters and try-it notes.",
+      "html": "<div class=\"ds-tour\"><div class=\"ds-bars\"><i class=\"d\"></i><i class=\"a\"></i><i></i><i></i></div><p class=\"ds-chapter\">Market overview</p><h2>A cross-asset snapshot</h2><p class=\"ds-body\">Equity indices, stocks, crypto and bond yields side by side.</p><p class=\"ds-try\"><b>Try it: </b>Click any row to open its research page.</p></div>",
+      "css": ".ds-tour{width:340px;padding:12px 16px;border:1px solid #263241;background:#1b2430;box-shadow:0 18px 48px rgba(0,0,0,.6);color:#8b98a9;font-family:var(--font-sans)}.ds-bars{display:flex;gap:2px;margin-bottom:10px}.ds-bars i{flex:1;height:4px;border-radius:9999px;background:#263241}.ds-bars i.d{background:rgba(76,141,255,.6)}.ds-bars i.a{background:#4c8dff}.ds-chapter{margin:0;font:600 10.5px var(--font-sans);letter-spacing:.12em;text-transform:uppercase;color:#4c8dff}.ds-tour h2{margin:6px 0 0;font:600 15px/1.375 var(--font-sans);color:#e8edf3}.ds-body{margin:6px 0 0;font:12.5px/1.625 var(--font-sans)}.ds-try{margin:10px 0 0;padding:8px 10px;border:1px solid rgba(76,141,255,.25);border-radius:4px;background:rgba(76,141,255,.05);font:12px/1.6 var(--font-sans);color:#e8edf3}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Terminal",
+    "overview": "A professional research terminal with Linear's restraint: charcoal plane, hairline-bordered surface panels, tabular mono numerals, one restrained blue accent, no decoration.",
+    "keyCharacteristics": [
+      "Dark only, nine-colour palette",
+      "Flat and tonal with 1px borders",
+      "Tabular mono numerals",
+      "One blue accent",
+      "Radii 4, 6 and 8px"
+    ],
+    "rules": [
+      {
+        "name": "The Nine-Colour Rule",
+        "body": "Nothing outside the palette is introduced for UI. State is carried by tone, weight, borders and patterns, not by a new hue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Simulated-By-Pattern Rule",
+        "body": "Simulated data is marked by a hatched, outlined, uppercase tag and the persistent Demo mode indicator, in Text Primary on Elevated; it has no colour of its own.",
+        "section": "colors"
+      },
+      {
+        "name": "The Colour-Is-Never-Alone Rule",
+        "body": "Direction is always signalled by sign or arrow as well as green or red.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do use only the nine palette colours for UI.",
+      "Do keep every figure in the mono face with tabular numerals.",
+      "Do label simulated data with the hatched tag."
+    ],
+    "donts": [
+      "Don't add gradients, glows, glass or blur, or a second accent.",
+      "Don't nest panels inside panels.",
+      "Don't put shadows on page-flow elements."
+    ]
+  }
+}

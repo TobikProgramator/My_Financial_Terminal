@@ -6,7 +6,7 @@ export function NotFoundPage() {
     <Panel title="404">
       <div className="p-10 text-center">
         <p className="text-[14px] text-ink">This page does not exist.</p>
-        <Link to="/" className="mt-2 inline-block text-[12.5px] text-accent">Back to market overview</Link>
+        <Link to="/" className="mt-2 inline-block text-[13px] text-accent">Back to market overview</Link>
       </div>
     </Panel>
   );

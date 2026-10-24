@@ -16,7 +16,7 @@ const METRICS: { value: MetricKey; label: string; fmt: (v: number) => string; de
   { value: "mortgage_payment_share", label: "Payment / wage", fmt: (v) => fmtPct(v, 0, false), desc: "Monthly mortgage payment as share of avg gross wage" },
 ];
 // Single-hue sequential ramp (dark-mode steps); higher value = brighter.
-const RAMP = ["#184f95", "#256abf", "#3987e5", "#6da7ec", "#9ec5f4"];
+const RAMP = ["#184f95", "#256abf", "#4c8dff", "#6da7ec", "#9ec5f4"];
 
 function rampColor(t: number): { bg: string; ink: string } {
   const i = Math.max(0, Math.min(RAMP.length - 1, Math.round(t * (RAMP.length - 1))));
@@ -59,7 +59,7 @@ export function RealEstatePage() {
   return (
     <div className="space-y-3">
       <div>
-        <h1 className="text-[17px] font-semibold tracking-tight">Czech residential real estate</h1>
+        <h1 className="page-title">Czech residential real estate</h1>
         <p className="text-[12px] text-muted">
           Prices, rents, yields and affordability across the 14 regions (kraje), quarterly since 2016 · latest {data.as_of_period ? fmtQuarter(data.as_of_period) : "—"}
         </p>
@@ -87,7 +87,7 @@ export function RealEstatePage() {
       )}
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
-        <Panel tour="re-map" className="xl:col-span-5" title="Regional map"
+        <Panel tour="re-map" className="xl:col-span-4" title="Regional map"
           subtitle={m.desc}>
           <div className="overflow-x-auto border-b border-line px-3 py-2">
             <Segmented label="Map metric" size="xs" value={metric} options={METRICS.map((x) => ({ value: x.value, label: x.label }))} onChange={setMetric} />
@@ -107,26 +107,26 @@ export function RealEstatePage() {
                     data-tip={`${r.name} (${r.capital_city}): ${m.fmt(v)}`}
                     aria-label={`${r.name}: ${m.fmt(v)}`}
                     aria-pressed={r.id === regionId}
-                    className={clsx("flex aspect-[1.15] flex-col justify-between rounded-[3px] p-1.5 text-left transition-[outline]",
+                    className={clsx("flex aspect-[1.15] flex-col justify-between rounded-[4px] p-1.5 text-left transition-[outline]",
                       r.id === regionId ? "outline-2 outline-accent" : "hover:outline hover:outline-ink-2/60")}
                     style={{ background: c.bg, color: c.ink }}>
-                    <span className="text-[10.5px] leading-tight font-semibold">{r.id}</span>
-                    <span className="num text-[11.5px] leading-none">{m.fmt(v)}</span>
+                    <span className="text-[11px] leading-tight font-semibold">{r.id}</span>
+                    <span className="num text-[12px] leading-none">{m.fmt(v)}</span>
                   </button>
                 );
               })}
             </div>
-            <div className="mt-3 flex items-center gap-2 text-[10.5px] text-muted">
+            <div className="mt-3 flex items-center gap-2 text-[11px] text-muted">
               <span className="num">{m.fmt(lo)}</span>
               <span aria-hidden className="flex h-2 flex-1 overflow-hidden rounded-sm">
                 {RAMP.map((c) => <span key={c} className="flex-1" style={{ background: c }} />)}
               </span>
               <span className="num">{m.fmt(hi)}</span>
             </div>
-            <p className="mt-2 text-[10.5px] text-muted">Schematic tile map: each tile is one region placed roughly by geography (PHA = Prague, JMK = South Moravia/Brno, MSK = Moravia-Silesia/Ostrava).</p>
+            <p className="mt-2 text-[11px] text-muted">Schematic tile map: each tile is one region placed roughly by geography (PHA = Prague, JMK = South Moravia/Brno, MSK = Moravia-Silesia/Ostrava).</p>
           </div>
         </Panel>
-        <Panel className="xl:col-span-7" title="Regional comparison" subtitle="Click a row to open the region">
+        <Panel className="xl:col-span-8" title="Regional comparison" subtitle="Click a row to open the region">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-[12px]">
               <thead className="border-b border-line">
@@ -148,7 +148,7 @@ export function RealEstatePage() {
                     className={clsx("cursor-pointer border-b border-line/60", r.id === regionId ? "bg-panel-3" : "hover:bg-panel-2")}>
                     <td className="px-2 py-1.5 pl-3">
                       <span className="font-medium text-ink">{r.name}</span>
-                      <span className="ml-1.5 text-[10.5px] text-muted">{r.capital_city}</span>
+                      <span className="ml-1.5 text-[11px] text-muted">{r.capital_city}</span>
                     </td>
                     <td className="num px-2 text-right">{fmtInt(r.price_per_m2)}</td>
                     <td className={clsx("num px-2 text-right", (r.price_change_1y ?? 0) >= 0 ? "text-up" : "text-down")}>{fmtPct(r.price_change_1y, 1)}</td>
@@ -164,7 +164,7 @@ export function RealEstatePage() {
                 ))}
               </tbody>
             </table>
-            <p className="px-3 py-1.5 text-[10.5px] text-muted">
+            <p className="px-3 py-1.5 text-[12px] text-muted">
               CZK. Affordability assumes a {data.assumptions.reference_flat_m2} m² flat, {data.assumptions.ltv * 100}% LTV, {data.assumptions.term_years}-year annuity at the latest average new-mortgage rate. {data.assumptions.wage_basis}
             </p>
           </div>
@@ -176,7 +176,7 @@ export function RealEstatePage() {
       <Panel title="What it takes to make these metrics real">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-[12px]">
-            <thead className="border-b border-line text-[10.5px] tracking-wider text-muted uppercase">
+            <thead className="border-b border-line text-[11px] tracking-wider text-muted uppercase">
               <tr>
                 <th scope="col" className="px-3 py-1.5 text-left font-medium">Metric</th>
                 <th scope="col" className="px-2 py-1.5 text-left font-medium">Status in this build</th>
@@ -187,13 +187,13 @@ export function RealEstatePage() {
               {data.metric_status.map((s) => (
                 <tr key={s.metric} className="border-b border-line/60 align-top">
                   <td className="px-3 py-1.5 text-ink">{s.metric}</td>
-                  <td className="px-2 py-1.5"><span className="rounded-[3px] border border-demo/40 px-1.5 text-[10.5px] text-demo">{s.status}</span></td>
+                  <td className="px-2 py-1.5"><span className="rounded-[4px] border border-demo/40 px-1.5 text-[11px] text-demo">{s.status}</span></td>
                   <td className="px-2 py-1.5 text-ink-2">{s.real_source}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="px-3 py-1.5 text-[10.5px] text-muted">Listing-portal data is typically licensed and may not be redistributed; official statistics have publication lags. See docs/DATA_SOURCES.md.</p>
+          <p className="px-3 py-1.5 text-[12px] text-muted">Listing-portal data is typically licensed and may not be redistributed; official statistics have publication lags. See docs/DATA_SOURCES.md.</p>
         </div>
       </Panel>
     </div>
@@ -203,7 +203,7 @@ export function RealEstatePage() {
 function RegionDetailPanel({ id }: { id: string }) {
   const { data, error, isLoading } = useRegion(id);
   const priceSeries = useMemo(() => !data ? [] : [{
-    id: "price", label: "Price / m²", color: "#3987e5", points: data.history.map((h) => ({ t: h.period, v: h.price_per_m2 })),
+    id: "price", label: "Price / m²", color: "#4c8dff", points: data.history.map((h) => ({ t: h.period, v: h.price_per_m2 })),
   }], [data]);
   const rentSeries = useMemo(() => !data ? [] : [{
     id: "rent", label: "Rent / m² / month", color: "#199e70", points: data.history.map((h) => ({ t: h.period, v: h.rent_per_m2 })),
@@ -240,7 +240,7 @@ function RegionDetailPanel({ id }: { id: string }) {
           <div className="bg-panel"><p className="px-3 pt-2 text-[11px] font-medium text-ink-2">Gross yield vs. mortgage rate (% p.a.)</p>
             <TimeChart series={yieldSeries} format={fmtP} height={176} ariaLabel="Gross yield versus mortgage rate" /></div>
         </div>
-        <p className="border-t border-line px-3 py-1.5 text-[10.5px] text-muted">
+        <p className="border-t border-line px-3 py-1.5 text-[11px] text-muted">
           Mortgage-rate series before Oct 2021 is not in the dataset, so the comparison starts there. Related: <Link to="/calendar?indicator=CZ_MORTGAGE" className="text-accent">CZ mortgage rate</Link> · <Link to="/calendar?indicator=CNB_REPO" className="text-accent">CNB repo rate</Link>
         </p>
       </Panel>

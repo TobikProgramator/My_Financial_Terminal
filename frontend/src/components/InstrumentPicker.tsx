@@ -14,7 +14,7 @@ export function InstrumentPicker({ exclude, onPick, placeholder = "Add instrumen
     (!q || `${i.id} ${i.name} ${i.symbol}`.toLowerCase().includes(q.toLowerCase()))).slice(0, 10);
   return (
     <div className="relative" data-tour={tour}>
-      <div className="flex h-7 items-center gap-1 rounded-[4px] border border-dashed border-line-strong px-2">
+      <div className="flex h-7 items-center gap-1 rounded-[6px] border border-dashed border-line-strong px-2">
         <Plus aria-hidden className="size-3.5 text-muted" />
         <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)}

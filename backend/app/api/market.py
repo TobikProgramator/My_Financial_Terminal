@@ -34,17 +34,28 @@ def get_instrument(instrument_id: str, session: Session = Depends(get_session)):
 
 
 @router.get("/instruments/{instrument_id}/history")
-def get_history(instrument_id: str, range: str = "1Y", session: Session = Depends(get_session)):
+def get_history(instrument_id: str, range: str = "1Y", interval: str = Query("D", pattern="^[DWM]$"),
+                sma: str = "", session: Session = Depends(get_session)):
     if range.upper() not in analytics.RANGES:
         raise HTTPException(422, f"range must be one of {', '.join(analytics.RANGES)}")
-    h = market.history(session, instrument_id, range.upper())
+    try:
+        periods = tuple(sorted({int(x) for x in sma.split(",") if x.strip()}))
+    except ValueError as exc:
+        raise HTTPException(422, "sma must be a comma-separated list of periods") from exc
+    if any(p not in market.SMA_PERIODS for p in periods):
+        raise HTTPException(422, f"sma periods must be among {market.SMA_PERIODS}")
+    h = market.history(session, instrument_id, range.upper(), interval, periods)
     if h is None:
         raise HTTPException(404, f"Instrument {instrument_id} not found")
     return h
 
 
 @router.get("/compare")
-def get_compare(ids: str, range: str = "1Y", session: Session = Depends(get_session)):
+def get_compare(ids: str, range: str = "1Y", currency: str | None = None, benchmark: str | None = None,
+                window: int = Query(63, ge=20, le=252), session: Session = Depends(get_session)):
     if range.upper() not in analytics.RANGES or range.upper() == "1D":
         raise HTTPException(422, "range must be one of 1W, 1M, 3M, 6M, YTD, 1Y, 3Y, 5Y, MAX")
-    return compare.compare(session, ids.split(","), range.upper())
+    if currency and currency.upper() not in compare.CURRENCIES:
+        raise HTTPException(422, f"currency must be one of {', '.join(compare.CURRENCIES)}")
+    return compare.compare(session, ids.split(","), range.upper(), currency.upper() if currency else None,
+                           benchmark, window)

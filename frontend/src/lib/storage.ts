@@ -29,4 +29,5 @@ export const KEYS = {
   dashboardLayout: "tsfi.dashboard.v1",
   recent: "tsfi.recent.v1",
   chartStyle: "tsfi.chartStyle.v1",
+  startHere: "tsfi.startHere.v1",
 };

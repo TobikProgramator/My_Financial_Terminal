@@ -8,7 +8,9 @@ import pytest
 # Default: temporary SQLite file. Set TEST_DATABASE_URL to run the suite against PostgreSQL.
 _tmp = Path(tempfile.mkdtemp()) / "test.db"
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", f"sqlite:///{_tmp}")
-os.environ["ENABLE_CNB_FX"] = "false"
+# The suite never touches the network: real providers are exercised with recorded fixtures.
+for flag in ("ENABLE_CNB_FX", "ENABLE_ECB", "ENABLE_TREASURY", "ENABLE_COINGECKO", "ENABLE_EUROSTAT"):
+    os.environ[flag] = "false"
 
 
 @pytest.fixture(scope="session")

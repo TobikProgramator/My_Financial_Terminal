@@ -72,7 +72,7 @@ Useful shortcuts: `Ctrl K` / `⌘K` or `/` opens global search (instruments, ind
 | **Asset pages** | Class-aware research: price/yield chart (line or candles, volume, crosshair), performance, risk statistics (volatility, drawdown, beta, z-score), fundamentals derived from price (market cap, P/E, P/S, dividend yield), ETF/crypto/FX/bond/commodity profiles, related news, events, instruments, notes and provenance. |
 | **Compare** | Up to 8 instruments rebased to 100 on an aligned calendar. Yields are plotted separately in basis points. Includes risk/return metrics, a correlation matrix and explicit caveats (mixed currencies, calendar alignment, short history, FX direction). Comparisons can be saved. |
 | **Watchlists** | Create, rename, delete; add/remove instruments; one-click compare. Stored in the database. |
-| **Intelligence** | Items separate **facts** (computed from stored data at read time), **interpretations** (attributed to a named source) and **generated analysis** (labelled with its method), linked to instruments, indicators and events. |
+| **Intelligence** | Items separate **observations** (computed from stored data at read time, so they always match the charts), **interpretations** (attributed to a named source) and **generated analysis** (labelled with its method), linked to instruments, indicators and events. |
 | **Calendar & macro** | Rate decisions, data releases and earnings with previous/consensus/actual and surprises; 13 indicators with history. |
 | **Real estate** | 14 Czech regions: price/m², rent/m², gross yield, yield vs. mortgage rate, price-to-income, payment-to-wage, quarterly history since 2016, and the datasets needed to make each metric real. |
 | **Workspace** | Saved comparisons, watchlists and research notes, plus a clearly marked *Planned / not yet available* roadmap. |
@@ -81,10 +81,10 @@ Useful shortcuts: `Ctrl K` / `⌘K` or `/` opens global search (instruments, ind
 ## Tests and checks
 
 ```bash
-make test        # backend pytest (30 tests) + frontend vitest (11 tests)
+make test        # backend pytest (36 tests) + frontend vitest (11 tests)
 make lint        # ruff, tsc, eslint
 make build       # production frontend build
-make e2e         # Playwright: 13 browser journeys incl. the full guided tour (own servers on :8100/:5180)
+make e2e         # Playwright: 16 browser journeys incl. the full guided tour (own servers on :8100/:5180)
 ```
 
 Backend tests also run against PostgreSQL: `TEST_DATABASE_URL=postgresql+psycopg://… pytest`.

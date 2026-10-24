@@ -1,96 +1,153 @@
 import clsx from "clsx";
-import { Building2, LineChart, Search, TrendingUp } from "lucide-react";
+import { BookOpen, Building2, Database, LayoutGrid, LineChart, Newspaper, PlayCircle, Search, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { Kbd } from "@/components/ui";
+import { useTour } from "@/features/tour/TourProvider";
 import { api } from "@/lib/api";
-import type { SearchResult } from "@/lib/types";
 
-const PAGES: SearchResult[] = [
-  { type: "instrument", id: "p-dash", label: "Market overview", sub: "page", href: "/" },
-  { type: "instrument", id: "p-markets", label: "Market explorer", sub: "page", href: "/markets" },
-  { type: "instrument", id: "p-compare", label: "Comparison workspace", sub: "page", href: "/compare" },
-  { type: "instrument", id: "p-wl", label: "Watchlists", sub: "page", href: "/watchlists" },
-  { type: "instrument", id: "p-intel", label: "Market intelligence", sub: "page", href: "/intelligence" },
-  { type: "instrument", id: "p-cal", label: "Economic calendar", sub: "page", href: "/calendar" },
-  { type: "instrument", id: "p-re", label: "Czech real estate", sub: "page", href: "/real-estate" },
-  { type: "instrument", id: "p-ws", label: "Research workspace", sub: "page", href: "/workspace" },
+/** "⌘K" on Apple platforms, "Ctrl K" elsewhere. */
+export const MOD_KEY_LABEL =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K";
+
+type Group = "Learn" | "Pages" | "Instruments" | "Indicators" | "Regions" | "Intelligence";
+interface Item {
+  key: string;
+  group: Group;
+  label: string;
+  sub: string;
+  href?: string;
+  run?: "tour";
+  keywords?: string;
+}
+
+const LEARN: Item[] = [
+  { key: "l-tour", group: "Learn", label: "Start the guided tour", sub: "4 minutes", run: "tour", keywords: "help tutorial guide learn demo walkthrough" },
+  { key: "l-data", group: "Learn", label: "Where does this data come from?", sub: "Data & sources", href: "/data", keywords: "source provenance simulated demo licence freshness" },
 ];
+const PAGES: Item[] = [
+  { key: "p-dash", group: "Pages", label: "Market overview", sub: "page", href: "/", keywords: "home dashboard snapshot" },
+  { key: "p-markets", group: "Pages", label: "Market explorer", sub: "page", href: "/markets", keywords: "instruments stocks etf crypto directory" },
+  { key: "p-compare", group: "Pages", label: "Comparison workspace", sub: "page", href: "/compare", keywords: "correlation rebased" },
+  { key: "p-wl", group: "Pages", label: "Watchlists", sub: "page", href: "/watchlists", keywords: "follow favourites" },
+  { key: "p-intel", group: "Pages", label: "Market intelligence", sub: "page", href: "/intelligence", keywords: "news analysis facts" },
+  { key: "p-cal", group: "Pages", label: "Economic calendar", sub: "page", href: "/calendar", keywords: "macro inflation cpi gdp rates central bank earnings" },
+  { key: "p-re", group: "Pages", label: "Czech real estate", sub: "page", href: "/real-estate", keywords: "housing property rent yield mortgage" },
+  { key: "p-ws", group: "Pages", label: "Research workspace", sub: "page", href: "/workspace", keywords: "notes saved" },
+];
+const GROUP_ORDER: Group[] = ["Learn", "Pages", "Instruments", "Indicators", "Regions", "Intelligence"];
+const matches = (i: Item, t: string) => `${i.label} ${i.keywords ?? ""}`.toLowerCase().includes(t.toLowerCase());
 
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const navigate = useNavigate();
+  const tour = useTour();
   const term = q.trim();
   const { data, isFetching } = useQuery({
     queryKey: ["search", term], queryFn: () => api.search(term), enabled: open && term.length > 0, staleTime: 60_000,
   });
-  const results = useMemo(() => {
-    if (!term) return PAGES;
-    const pages = PAGES.filter((p) => p.label.toLowerCase().includes(term.toLowerCase()));
-    return [...(data?.items ?? []), ...pages];
+  const items = useMemo<Item[]>(() => {
+    const remote: Item[] = (data?.items ?? []).map((r) => ({
+      key: `${r.type}-${r.id}`,
+      group: r.type === "region" ? "Regions" : r.type === "indicator" ? "Indicators" : r.type === "news" ? "Intelligence" : "Instruments",
+      label: r.label, sub: r.sub, href: r.href,
+    }));
+    const local = term ? [...LEARN, ...PAGES].filter((i) => matches(i, term)) : [...LEARN, ...PAGES];
+    return [...local, ...remote].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
   }, [term, data]);
 
   useEffect(() => {
-    if (open) {
-      setQ("");
-      setActive(0);
-      setTimeout(() => inputRef.current?.focus(), 0);
-    }
+    if (!open) return;
+    opener.current = document.activeElement as HTMLElement | null;
+    setQ("");
+    setActive(0);
+    setTimeout(() => inputRef.current?.focus(), 0);
+    return () => opener.current?.focus?.();
   }, [open]);
   useEffect(() => {
     setActive(0);
   }, [term]);
+  useEffect(() => {
+    document.getElementById(`palette-opt-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   if (!open) return null;
-  const go = (r: SearchResult) => {
-    navigate(r.href);
+  const go = (r: Item) => {
     onClose();
+    if (r.run === "tour") tour.start(0);
+    else if (r.href) navigate(r.href);
   };
   return (
     <div className="fixed inset-0 z-[90] flex items-start justify-center bg-black/60 p-4 pt-[14vh]" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Search" onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-xl border border-line-strong bg-panel shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Search and learn" onMouseDown={(e) => e.stopPropagation()}
+        className="w-full max-w-xl rounded-[8px] border border-line-strong bg-panel-2 shadow-2xl">
         <div className="flex items-center gap-2 border-b border-line px-3">
           <Search aria-hidden className="size-4 text-muted" />
           <input
             ref={inputRef}
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="palette-results"
+            aria-autocomplete="list"
+            aria-activedescendant={items[active] ? `palette-opt-${active}` : undefined}
+            aria-label="Search instruments, indicators, regions, or learn"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") onClose();
-              else if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, results.length - 1)); }
+              else if (e.key === "Tab") e.preventDefault(); // the dialog's only focusable control
+              else if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, items.length - 1)); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-              else if (e.key === "Enter" && results[active]) go(results[active]);
+              else if (e.key === "Enter" && items[active]) go(items[active]);
             }}
-            placeholder="Search NVDA, bitcoin, CPI, Brno…"
-            aria-label="Search query"
-            aria-controls="palette-results"
+            placeholder="Search NVDA, bitcoin, CPI, Brno… or ask to learn"
             className="h-11 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted"
           />
-          {isFetching && <span className="text-[11px] text-muted">searching…</span>}
+          <span aria-hidden className={clsx("w-[72px] text-right text-[12px] text-muted", !isFetching && "invisible")}>searching…</span>
         </div>
-        <ul id="palette-results" role="listbox" className="max-h-[50vh] overflow-y-auto py-1">
-          {results.length === 0 && <li className="px-4 py-6 text-center text-[12.5px] text-muted">No matches for “{term}”.</li>}
-          {results.map((r, i) => {
-            const Icon = r.type === "region" ? Building2 : r.type === "indicator" ? LineChart : TrendingUp;
+        <div role="status" aria-live="polite" className="sr-only">
+          {isFetching ? "Searching" : `${items.length} results`}
+        </div>
+        <ul id="palette-results" role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto py-1">
+          {items.length === 0 && (
+            <li role="presentation" className="px-4 py-6 text-center text-[13px] text-muted">
+              No matches for “{term}”. Try a ticker like NVDA, a country like Czechia, or a topic like “inflation” or “yield”.
+            </li>
+          )}
+          {items.map((r, i) => {
+            const Icon = r.run === "tour" ? PlayCircle : r.group === "Learn" ? BookOpen : r.group === "Pages" ? LayoutGrid
+              : r.group === "Regions" ? Building2 : r.group === "Indicators" ? LineChart : r.group === "Intelligence" ? Newspaper : r.href === "/data" ? Database : TrendingUp;
+            const heading = i === 0 || items[i - 1].group !== r.group;
             return (
-              <li key={`${r.type}-${r.id}`} role="option" aria-selected={i === active}>
-                <button
+              <li key={r.key} role="presentation">
+                {heading && (
+                  <div aria-hidden className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">{r.group}</div>
+                )}
+                <div
+                  id={`palette-opt-${i}`}
+                  role="option"
+                  aria-selected={i === active}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => go(r)}
-                  className={clsx("flex w-full items-center gap-3 px-3 py-2 text-left", i === active ? "bg-panel-3" : "")}
+                  className={clsx("flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left", i === active && "bg-panel-3")}
                 >
-                  <Icon aria-hidden className="size-4 shrink-0 text-muted" />
-                  <span className="flex-1 truncate text-[13px] text-ink">{r.label}</span>
-                  <span className="text-[11px] text-muted">{r.sub}</span>
-                </button>
+                  <Icon aria-hidden className={clsx("size-4 shrink-0", r.group === "Learn" ? "text-accent" : "text-muted")} />
+                  <span className="flex-1 truncate text-[14px] text-ink">{r.label}</span>
+                  <span className="text-[12px] text-muted">{r.sub}</span>
+                </div>
               </li>
             );
           })}
         </ul>
-        <div className="border-t border-line px-3 py-1.5 text-[10.5px] text-muted">↑↓ to navigate · Enter to open · Esc to close</div>
+        <div className="flex items-center gap-3 border-t border-line px-3 py-1.5 text-[12px] text-muted">
+          <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> navigate</span>
+          <span><Kbd>Enter</Kbd> open</span>
+          <span><Kbd>Esc</Kbd> close</span>
+        </div>
       </div>
     </div>
   );

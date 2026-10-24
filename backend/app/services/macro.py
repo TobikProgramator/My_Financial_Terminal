@@ -35,14 +35,32 @@ def indicator_summary(session: Session, ind: m.Indicator, srcs: dict, history: b
         "change": round(last.value - prev.value, 3) if last and prev else None,
         "year_ago": {"period": year_ago.period.isoformat(), "value": year_ago.value} if year_ago else None,
         "spark": [o.value for o in obs[-24:]] if ind.frequency != "D" else None,
-        "provenance": provenance(srcs.get(ind.source_id), last.released_at if last else None),
+        "provenance": provenance(srcs.get(last.source_id if last else ind.source_id),
+                                 (last.released_at or last.period) if last else None),
     }
+    from app.services.coverage import real_source_status  # local import: coverage imports providers
+    out["provenance"]["real_source"] = real_source_status(session, "indicator", ind.id,
+                                                          last.source_id if last else ind.source_id)
     if history:
         out["history"] = [{"period": o.period.isoformat(), "value": o.value,
                            "released_at": o.released_at.isoformat() if o.released_at else None} for o in obs]
         events = session.scalars(select(m.EconomicEvent).where(m.EconomicEvent.indicator_id == ind.id)
                                  .order_by(m.EconomicEvent.scheduled_at))
+        events = list(events)
         out["events"] = [event_dict(e, market_as_of(session)) for e in events]
+        items = [n for n in session.scalars(select(m.NewsItem).order_by(m.NewsItem.published_at.desc()))
+                 if ind.id in (n.related_indicators or [])]
+        out["news"] = [{"id": n.id, "headline": n.headline, "published_at": n.published_at.isoformat(),
+                        "category": n.category} for n in items[:5]]
+        # instruments that intelligence items or calendar events tie to this indicator, most-cited first
+        counts: dict[str, int] = {}
+        for ref in [n.related_instruments for n in items] + [e.related_instruments for e in events]:
+            for iid in ref or []:
+                counts[iid] = counts.get(iid, 0) + 1
+        known = {i.id: i for i in session.scalars(select(m.Instrument).where(m.Instrument.id.in_(list(counts))))}
+        ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        out["related_instruments"] = [
+            {"id": i, "name": known[i].name, "mentions": c} for i, c in ranked if i in known][:8]
     return out
 
 
@@ -63,15 +81,35 @@ def get_indicator(session: Session, indicator_id: str) -> dict | None:
     return indicator_summary(session, ind, sources(session), history=True) if ind else None
 
 
+def _superseded(e: m.EconomicEvent) -> bool:
+    """A simulated event whose indicator now comes from a real source: its simulated previous/actual
+    values would contradict the real series, so they are withheld rather than shown side by side."""
+    if e.indicator_id is None:
+        return False
+    from sqlalchemy.orm import object_session
+
+    session = object_session(e)
+    ev_src = session.get(m.DataSource, e.source_id) if session else None
+    if ev_src is None or not ev_src.is_demo:
+        return False
+    obs = session.scalars(select(m.IndicatorObservation).where(
+        m.IndicatorObservation.indicator_id == e.indicator_id).limit(1)).first()
+    ind_src = session.get(m.DataSource, obs.source_id) if obs else None
+    return ind_src is not None and not ind_src.is_demo
+
+
 def event_dict(e: m.EconomicEvent, as_of: date | None) -> dict:
     released = e.actual is not None or (as_of is not None and e.scheduled_at.date() <= as_of)
+    superseded = _superseded(e)
+    previous, consensus, actual = (None, None, None) if superseded else (e.previous, e.consensus, e.actual)
     surprise = None
-    if e.actual is not None and e.consensus is not None:
-        surprise = round(e.actual - e.consensus, 3)
+    if actual is not None and consensus is not None:
+        surprise = round(actual - consensus, 3)
     return {
         "id": e.id, "scheduled_at": e.scheduled_at.isoformat(), "region": e.region, "title": e.title,
         "kind": e.kind, "importance": e.importance, "indicator_id": e.indicator_id, "unit": e.unit,
-        "previous": e.previous, "consensus": e.consensus, "actual": e.actual, "surprise": surprise,
+        "previous": previous, "consensus": consensus, "actual": actual, "surprise": surprise,
+        "values_withheld": superseded,
         "status": "released" if released else "upcoming",
         "related_instruments": e.related_instruments or [], "notes": e.notes, "source_id": e.source_id,
     }

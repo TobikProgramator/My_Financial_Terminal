@@ -2,32 +2,34 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* Design tokens. Dark is the primary (and only, for v1) theme. */
+/* Design tokens. Dark is the primary (and only, for v1) theme. The palette is pinned: nine colours, no others. */
 @theme {
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-bg: #0a0d12;          /* page plane */
-  --color-panel: #10141b;       /* chart / panel surface */
-  --color-panel-2: #151a23;     /* raised: headers, hover */
-  --color-panel-3: #1b2130;     /* selected */
-  --color-line: #1e2531;        /* hairline */
-  --color-line-strong: #2b3444; /* axis / emphasized border */
-  --color-ink: #e6eaf0;         /* primary text */
-  --color-ink-2: #a8b2c0;       /* secondary text */
-  --color-muted: #6f7a8a;       /* labels, axis */
-  --color-accent: #f0a83a;      /* brand amber: focus, active nav, primary actions */
-  --color-accent-ink: #1a1206;
-  --color-up: #26c281;
-  --color-down: #f0525e;
-  --color-flat: #8b95a5;
-  --color-info: #5b9cf5;
-  --color-demo: #b79bff;        /* reserved for "simulated data" labelling */
-  --color-live: #26c281;
-  --color-warn: #fab219;
+  --color-bg: #0b0f14;          /* background: deep charcoal */
+  --color-sidebar: #0b0f14;     /* sidebar shares the background; a border separates it */
+  --color-panel: #131a23;       /* surface: panels, charts */
+  --color-panel-2: #1b2430;     /* elevated: dropdowns, overlays, hover, panel headers */
+  --color-panel-3: color-mix(in srgb, #4c8dff 14%, #131a23); /* selected rows and active options: the accent at low strength */
+  --color-line: #263241;        /* borders and separators */
+  --color-line-strong: #263241;
+  --color-ink: #e8edf3;         /* primary text */
+  --color-ink-2: #8b98a9;       /* secondary text (>=5:1 on every surface) */
+  --color-muted: #8b98a9;
+  --color-accent: #4c8dff;      /* primary accent: buttons, active states, links, focus */
+  --color-accent-ink: #0b0f14;
+  --color-up: #35c98b;
+  --color-down: #f06464;
+  --color-flat: #8b98a9;
+  --color-info: #4c8dff;
+  --color-demo: #e8edf3;        /* "simulated" is signalled by label and hatch pattern, not by an extra hue */
+  --color-live: #35c98b;
+  --color-warn: #e8edf3;
 
-  /* categorical series (validated for CVD on #10141b, fixed order - never cycled) */
-  --color-s1: #3987e5;
+  /* categorical chart series: the one place more hues are unavoidable (up to 8 compared instruments).
+     First slot is the accent; fixed order, never cycled. */
+  --color-s1: #4c8dff;
   --color-s2: #d95926;
   --color-s3: #199e70;
   --color-s4: #c98500;
@@ -55,6 +57,23 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Page titles: compact and quiet. */
+@layer components {
+  .page-title {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+}
+
+::selection {
+  background: rgb(76 141 255 / 0.35);
+  color: var(--color-ink);
+}
+input, textarea { caret-color: var(--color-accent); }
+
 .num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -68,10 +87,14 @@ body {
   border-radius: 3px;
 }
 
+main:focus-visible {
+  outline: none;
+}
+
 /* Slim scrollbars in panels */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #2b3444 transparent;
+  scrollbar-color: #263241 transparent;
 }
 
 /* Tooltip primitive (data-tip attribute) */
@@ -91,7 +114,7 @@ body {
   white-space: normal;
   padding: 6px 8px;
   border-radius: 4px;
-  background: #1f2633;
+  background: var(--color-panel-2);
   border: 1px solid var(--color-line-strong);
   color: var(--color-ink);
   font: 400 11.5px/1.4 var(--font-sans);
@@ -107,12 +130,12 @@ body {
 
 /* Diagonal hatch used to mark simulated data in badges */
 .demo-hatch {
-  background-image: repeating-linear-gradient(135deg, rgb(183 155 255 / 0.16) 0 2px, transparent 2px 6px);
+  background-image: repeating-linear-gradient(135deg, rgb(232 237 243 / 0.08) 0 2px, transparent 2px 6px);
 }
 
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgb(240 168 58 / 0.55); }
-  100% { box-shadow: 0 0 0 10px rgb(240 168 58 / 0); }
+  0% { box-shadow: 0 0 0 0 rgb(76 141 255 / 0.55); }
+  100% { box-shadow: 0 0 0 10px rgb(76 141 255 / 0); }
 }
 .tour-pulse {
   animation: pulse-ring 1.6s ease-out infinite;

@@ -1,10 +1,10 @@
 import clsx from "clsx";
 import { AlertTriangle, Save, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { TimeChart, type TimeSeriesInput } from "@/components/charts/TimeChart";
 import { InstrumentPicker } from "@/components/InstrumentPicker";
-import { Button, ClassTag, Delta, DemoTag, EmptyState, ErrorState, Panel, Segmented, Skeleton } from "@/components/ui";
+import { Button, ClassTag, Delta, EmptyState, ErrorState, Panel, Segmented, Skeleton } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDate, fmtLevel, fmtNum, fmtPct, SERIES_COLORS } from "@/lib/format";
 import { useCompare, useInvalidatingMutation } from "@/lib/hooks";
@@ -49,7 +49,14 @@ export function ComparePage() {
 
   // Build the URL by hand so ids stay readable and shareable (?ids=SPX,BTC rather than SPX%2CBTC).
   const go = (next: string[], r: string) =>
-    navigate(`/compare?${next.length ? `ids=${next.join(",")}&` : ""}range=${r}`, { replace: true });
+    navigate(`/compare?ids=${next.join(",")}&range=${r}`, { replace: true });
+
+  // Opening /compare with no ids at all starts from the first preset so the page is useful immediately.
+  // An explicit empty selection (`ids=`) is respected, so removing every instrument still shows the empty state.
+  const hasIdsParam = params.has("ids");
+  useEffect(() => {
+    if (!hasIdsParam) navigate(`/compare?ids=${PRESETS[0].ids.join(",")}&range=${range}`, { replace: true });
+  }, [hasIdsParam, navigate, range]);
   const setIds = (next: string[]) => go(next, range);
   const setRange = (r: string) => go(ids, r);
 
@@ -66,11 +73,11 @@ export function ComparePage() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-[17px] font-semibold tracking-tight">Comparison workspace</h1>
-          <p className="text-[12px] text-muted">Up to {MAX} instruments from any asset class on a common calendar. <DemoTag className="ml-1 align-middle" /></p>
+          <h1 className="page-title">Comparison workspace</h1>
+          <p className="text-[12px] text-muted">Up to {MAX} instruments from any asset class on a common calendar.</p>
         </div>
         <div className="flex items-center gap-2">
-          {saved && <span role="status" className="text-[11.5px] text-up">Saved to workspace</span>}
+          {saved && <span role="status" className="text-[12px] text-up">Saved to workspace</span>}
           <Button disabled={ids.length < 2 || save.isPending} onClick={() => {
             const name = ids.slice(0, 4).join(" vs ") + (ids.length > 4 ? "…" : "") + ` (${range})`;
             save.mutate(name, { onSuccess: () => { setSaved(name); setTimeout(() => setSaved(null), 2500); } });
@@ -83,7 +90,7 @@ export function ComparePage() {
       <Panel>
         <div className="flex flex-wrap items-center gap-2 p-2.5">
           {ids.map((id) => (
-            <span key={id} className="inline-flex h-7 items-center gap-1.5 rounded-[4px] border border-line-strong bg-panel-2 pr-1 pl-2 text-[12px]">
+            <span key={id} className="inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-line-strong bg-panel-2 pr-1 pl-2 text-[12px]">
               <span aria-hidden className="h-2.5 w-2.5 rounded-sm" style={{ background: colorOf(id) }} />
               <Link to={`/asset/${id}`} className="font-medium hover:underline">{id}</Link>
               <button aria-label={`Remove ${id}`} onClick={() => setIds(ids.filter((x) => x !== id))}
@@ -93,17 +100,17 @@ export function ComparePage() {
           {ids.length < MAX && <InstrumentPicker exclude={ids} onPick={(id) => setIds([...ids, id])} />}
           <div className="ml-auto"><Segmented label="Period" value={range} options={RANGES} onChange={setRange} /></div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-2.5 py-2 text-[11.5px]">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-2.5 py-2 text-[12px]">
           <span className="text-muted">Presets:</span>
           {PRESETS.map((p) => (
             <button key={p.label} onClick={() => setIds(p.ids)}
-              className="rounded-[3px] border border-line px-2 py-0.5 text-ink-2 hover:border-line-strong hover:text-ink">{p.label}</button>
+              className="rounded-[4px] border border-line px-2 py-0.5 text-ink-2 hover:border-line-strong hover:text-ink">{p.label}</button>
           ))}
         </div>
       </Panel>
 
       {ids.length === 0 ? (
-        <Panel><EmptyState title="Pick instruments to compare">Add instruments with the search box above or start from a preset.</EmptyState></Panel>
+        <Panel><EmptyState title="No instruments selected">Add one with the search box above, or choose a preset to start from.</EmptyState></Panel>
       ) : error ? <ErrorState error={error} onRetry={() => refetch()} /> : isLoading || !data ? (
         <Skeleton className="h-[420px] w-full" />
       ) : (
@@ -153,7 +160,7 @@ function MetricsTable({ metrics, colorOf, onHover }: {
 }) {
   const prices = metrics.filter((m) => m.quote_type === "price");
   const yields = metrics.filter((m) => m.quote_type === "yield");
-  const thBase = "px-2 py-1.5 text-[10.5px] font-medium tracking-wider text-muted uppercase";
+  const thBase = "px-2 py-1.5 text-[11px] font-medium tracking-wider text-muted uppercase";
   const th = `${thBase} text-right`;
   return (
     <div className="overflow-x-auto">
@@ -180,10 +187,10 @@ function MetricsTable({ metrics, colorOf, onHover }: {
                     <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: colorOf(m.id) }} />
                     <Link to={`/asset/${m.id}`} className="font-medium text-ink hover:underline">{m.id}</Link>
                     <ClassTag cls={m.asset_class} />
-                    <span className="text-[10.5px] text-muted">{m.currency}</span>
+                    <span className="text-[11px] text-muted">{m.currency}</span>
                   </span>
                   {(m.history_note || m.filled_points > 0) && (
-                    <span className="block text-[10.5px] text-warn">
+                    <span className="block text-[11px] text-warn">
                       {m.history_note ?? `${m.filled_points} gap(s) forward-filled`}
                     </span>
                   )}
@@ -231,7 +238,7 @@ function MetricsTable({ metrics, colorOf, onHover }: {
           </tbody>
         </table>
       )}
-      <p className="px-3 py-1.5 text-[10.5px] text-muted">
+      <p className="px-3 py-1.5 text-[12px] text-muted">
         Returns use closing prices in each instrument's own currency, without dividends. Yield changes and yield volatility (annualised) are in basis points; 1 bp = 0.01 percentage points.
       </p>
     </div>
@@ -249,7 +256,7 @@ function CorrelationMatrix({ corr, colorOf }: { corr: Record<string, Record<stri
   if (keys.length < 2) return <p className="p-3 text-[12px] text-muted">Add at least two instruments.</p>;
   return (
     <div className="overflow-x-auto p-3">
-      <table className="text-[11.5px]">
+      <table className="text-[12px]">
         <thead>
           <tr>
             <th />
@@ -277,7 +284,7 @@ function CorrelationMatrix({ corr, colorOf }: { corr: Record<string, Record<stri
           ))}
         </tbody>
       </table>
-      <div className="mt-2 flex items-center gap-2 text-[10.5px] text-muted">
+      <div className="mt-2 flex items-center gap-2 text-[11px] text-muted">
         <span>−1</span>
         <span aria-hidden className="h-2 w-28 rounded-sm" style={{ background: "linear-gradient(90deg, rgb(217 89 38 / .6), #383835 50%, rgb(57 135 229 / .6))" }} />
         <span>+1</span>

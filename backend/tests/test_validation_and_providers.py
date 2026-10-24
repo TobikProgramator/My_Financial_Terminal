@@ -79,3 +79,22 @@ def test_successful_live_provider_replaces_series_with_provenance(session):
         from app.config import get_settings
         from app.ingestion.pipeline import seed
         seed(session, get_settings())
+
+
+def test_staleness_flags_old_live_data_but_never_demo_data():
+    from datetime import date
+
+    from app import models as m
+    from app.services.market import provenance, staleness
+
+    live = m.DataSource(id="cnb_fx", name="CNB", kind="official", is_demo=False, freshness="eod")
+    demo = m.DataSource(id="demo", name="Demo", kind="demo", is_demo=True, freshness="eod")
+    today = date(2026, 10, 30)
+    assert staleness(live, date(2026, 10, 28), today) == {"age_days": 2, "stale": False}
+    assert staleness(live, date(2026, 10, 23), today) == {"age_days": 7, "stale": True}
+    assert staleness(demo, date(2026, 1, 1), today)["stale"] is False  # simulated: labelled, never "stale"
+    assert staleness(None, date(2026, 10, 23), today) == {"age_days": None, "stale": False}
+    p = provenance(live, date(2026, 10, 23), today)
+    assert p["update_frequency"] == "End of day" and p["stale"] is True and p["retrieved_at"] is None
+    periodic = m.DataSource(id="x", name="x", kind="official", is_demo=False, freshness="periodic")
+    assert staleness(periodic, date(2026, 9, 20), today)["stale"] is False  # 40 days < 45

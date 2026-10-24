@@ -50,7 +50,7 @@ export function AddToWatchlist({ instrumentId, compact = false }: { instrumentId
       )}
       {open && (
         <div role="menu" className="absolute right-0 z-50 mt-1 w-64 border border-line-strong bg-panel-2 py-1 shadow-xl">
-          <p className="px-3 pt-1 pb-1.5 text-[10.5px] tracking-wider text-muted uppercase">Watchlists</p>
+          <p className="px-3 pt-1 pb-1.5 text-[11px] tracking-wider text-muted uppercase">Watchlists</p>
           {lists.map((l) => {
             const has = l.items.some((i) => i.id === instrumentId);
             return (
@@ -60,9 +60,9 @@ export function AddToWatchlist({ instrumentId, compact = false }: { instrumentId
                 aria-checked={has}
                 disabled={add.isPending || remove.isPending}
                 onClick={() => (has ? remove : add).mutate({ wid: l.id })}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] hover:bg-panel-3"
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-panel-3"
               >
-                <span className={clsx("flex size-4 items-center justify-center rounded-[3px] border",
+                <span className={clsx("flex size-4 items-center justify-center rounded-[4px] border",
                   has ? "border-accent bg-accent text-accent-ink" : "border-line-strong")}>
                   {has && <Check className="size-3" strokeWidth={3} />}
                 </span>
@@ -80,7 +80,7 @@ export function AddToWatchlist({ instrumentId, compact = false }: { instrumentId
           >
             <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="New watchlist…"
               aria-label="New watchlist name" maxLength={80}
-              className="h-7 min-w-0 flex-1 rounded-[3px] border border-line bg-bg px-2 text-[12px] outline-none focus:border-accent" />
+              className="h-7 min-w-0 flex-1 rounded-[4px] border border-line bg-bg px-2 text-[12px] outline-none focus:border-accent" />
             <Button type="submit" disabled={!newName.trim() || create.isPending} aria-label="Create watchlist and add">
               <Plus className="size-3.5" />
             </Button>

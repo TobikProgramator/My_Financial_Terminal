@@ -5,7 +5,7 @@ export function Sparkline({ values, width = 84, height = 24, color, invert = fal
   values: (number | null)[] | null | undefined; width?: number; height?: number; color?: string; invert?: boolean;
 }) {
   const v = (values ?? []).filter((x): x is number => x !== null && Number.isFinite(x));
-  if (v.length < 2) return <span className="inline-block text-[10px] text-muted" style={{ width }}>—</span>;
+  if (v.length < 2) return <span className="inline-block text-[11px] text-muted" style={{ width }}>—</span>;
   const min = Math.min(...v);
   const max = Math.max(...v);
   const span = max - min || 1;

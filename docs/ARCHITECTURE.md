@@ -41,6 +41,13 @@
   forward-filled gaps, short histories and FX quote direction are surfaced as explicit warnings.
   Periods longer than the available history return *missing*, never a partial figure.
 * **Single axis only.** No dual-axis charts; series of different units go to separate charts.
+* **Provenance carries time, cadence and staleness.** Every `provenance` object has the observation date
+  (`as_of`), the retrieval time (`retrieved_at`), the update cadence and, for non-demo sources only, an
+  `age_days`/`stale` flag computed against that cadence (`services/market.py::staleness`). Simulated data
+  is never reported as "stale"; it is labelled simulated instead.
+* **Connections are links, not claims.** Instrument pages list macro indicators tagged `linked` (referenced by
+  an intelligence item or event that mentions the instrument) or `region` (same region only). Dashboard
+  anomalies show how many intelligence items mention the instrument, never a cause for the move.
 * **Graceful degradation.** API unreachable → clear error with retry. Missing tour target → the tour card
   stays usable. Bad `localStorage` → defaults. Provider failure → demo data kept and the error logged.
 

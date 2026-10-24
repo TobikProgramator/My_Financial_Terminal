@@ -14,7 +14,11 @@ from app.config import Settings
 from app.ingestion.validation import ValidationReport, validate_bars, validate_observations
 from app.providers.base import Provider, ProviderBundle, ProviderError, SourceInfo
 from app.providers.cnb import CNBFxProvider
+from app.providers.coingecko import CoinGeckoProvider
 from app.providers.demo.provider import DemoProvider
+from app.providers.ecb import ECBProvider
+from app.providers.eurostat import EurostatProvider
+from app.providers.treasury import TreasuryProvider
 
 log = logging.getLogger(__name__)
 
@@ -162,13 +166,46 @@ def seed_user_defaults(session: Session) -> None:
     session.commit()
 
 
+def real_providers(settings: Settings, today: date | None = None) -> list[Provider]:
+    """The enabled real-data providers, in ingestion order. Each covers a fixed set of series."""
+    today = today or date.today()
+    years = list(range(today.year - settings.history_years, today.year + 1))
+    start = date(today.year - settings.history_years, 1, 1)
+    t = settings.http_timeout_seconds
+    out: list[Provider] = []
+    if settings.enable_cnb_fx:
+        out.append(CNBFxProvider(years, timeout=t))
+    if settings.enable_ecb:
+        out.append(ECBProvider(start, timeout=t))
+    if settings.enable_treasury:
+        out.append(TreasuryProvider(years, timeout=t))
+    if settings.enable_coingecko:
+        out.append(CoinGeckoProvider(timeout=t))
+    if settings.enable_eurostat:
+        out.append(EurostatProvider(f"{start.year}-01", timeout=max(t, 20.0)))
+    return out
+
+
+def refresh_real(session: Session, settings: Settings, only_stale: bool = False,
+                 today: date | None = None) -> list[m.IngestionRun]:
+    """Run the enabled real providers. With ``only_stale`` skip sources refreshed recently."""
+    runs = []
+    for p in real_providers(settings, today):
+        src = session.get(m.DataSource, p.source.id)
+        if only_stale and src is not None and src.last_success_at is not None and \
+                (utcnow() - src.last_success_at).total_seconds() < settings.refresh_after_hours * 3600:
+            continue
+        runs.append(run_provider(session, p, today))
+    if runs:
+        from app.services.series import cache  # local import: services depend on ingestion, not vice versa
+        cache.invalidate()
+    return runs
+
+
 def seed(session: Session, settings: Settings, today: date | None = None) -> list[m.IngestionRun]:
     # The demo dataset has a fixed as-of date; never let a machine clock behind it reject demo rows.
     runs = [run_provider(session, DemoProvider(), max(today or date.today(), DemoProvider.as_of))]
-    if settings.enable_cnb_fx:
-        year = (today or date.today()).year
-        runs.append(run_provider(session, CNBFxProvider(list(range(year - 4, year + 1)),
-                                                        timeout=settings.http_timeout_seconds), today))
+    runs += refresh_real(session, settings, today=today)
     if session.scalar(select(m.Watchlist.id).limit(1)) is None:
         seed_user_defaults(session)
     return runs

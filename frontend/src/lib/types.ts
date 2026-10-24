@@ -10,8 +10,18 @@ export interface Provenance {
   freshness: string | null;
   license_note?: string | null;
   url?: string | null;
+  /** Observation time: the date of the latest data point. */
   as_of: string | null;
+  /** Retrieval time: when this source was last successfully ingested. */
+  retrieved_at?: string | null;
   last_ingested_at?: string | null;
+  update_frequency?: string | null;
+  age_days?: number | null;
+  /** Live sources only: older than the source's update cadence allows. Simulated data is never "stale". */
+  stale?: boolean;
+  last_error?: string | null;
+  /** Set when a configured real source should supply this series but simulated data is still shown. */
+  real_source?: { source_id: string; source_name: string; status: "failed" | "pending"; error: string | null } | null;
 }
 
 export interface InstrumentSummary {
@@ -51,6 +61,19 @@ export interface InstrumentDetail extends InstrumentSummary {
   news: { id: string; headline: string; published_at: string; category: string; source_label: string }[];
   events: { id: string; title: string; scheduled_at: string; kind: string; importance: number; region: string }[];
   notes: { id: number; title: string; body: string; updated_at: string | null }[];
+  macro_context: MacroContext[];
+}
+
+export interface MacroContext {
+  id: string;
+  name: string;
+  region: string;
+  unit: string;
+  frequency: "M" | "Q" | "D";
+  latest: { period: string; value: number; released_at: string | null } | null;
+  change: number | null;
+  /** linked: referenced by an item or event that mentions the instrument. region: shares its region only. */
+  reason: "linked" | "region";
 }
 
 export interface Bar {
@@ -73,6 +96,13 @@ export interface History {
   low: number;
   truncated: boolean;
   data_status: string;
+  interval?: "D" | "W" | "M";
+  overlays?: Record<string, (number | null)[]>;
+  first_date?: string;
+  /** Ranges the stored history covers; others are not offered. */
+  available_ranges?: string[];
+  has_ohlc?: boolean;
+  has_volume?: boolean;
 }
 
 export interface Indicator {
@@ -91,6 +121,8 @@ export interface Indicator {
   provenance: Provenance;
   history?: { period: string; value: number; released_at: string | null }[];
   events?: CalendarEvent[];
+  news?: { id: string; headline: string; published_at: string; category: string }[];
+  related_instruments?: { id: string; name: string; mentions: number }[];
 }
 
 export interface CalendarEvent {
@@ -156,6 +188,8 @@ export interface Anomaly {
   change?: number | null;
   value?: number;
   ratio?: number;
+  /** Intelligence items that mention the instrument: a pointer to coverage, not an explanation. */
+  news_count?: number;
 }
 
 export interface Dashboard {
@@ -206,6 +240,20 @@ export interface Comparison {
   correlation: Record<string, Record<string, number | null>>;
   correlation_basis?: string;
   warnings: { code: string; message: string }[];
+  /** Aligned price levels (in `currency` when converted), for the absolute-price view. */
+  absolute_series?: Record<string, (number | null)[]>;
+  currency?: string | null;
+  benchmark?: string | null;
+  /** Instrument rebased performance divided by the benchmark's, ×100. */
+  relative_series?: Record<string, (number | null)[]>;
+  rolling_correlation?: Record<string, (number | null)[]>;
+  rolling_window?: number;
+}
+
+export interface CompareOptions {
+  currency?: string;
+  benchmark?: string;
+  window?: number;
 }
 
 export interface Watchlist {
@@ -289,18 +337,23 @@ export interface RegionDetail {
 }
 
 export interface Meta {
-  mode: "demo" | "mixed";
+  /** demo: all simulated; mixed: some series real; real: no simulated series in use. */
+  mode: "demo" | "mixed" | "real";
+  real_sources: string[];
+  provider_errors: { source_id: string; name: string; error: string }[];
+  coverage: { source_id: string; name: string; enabled: boolean; setting: string; instruments: string[];
+              indicators: string[] }[];
   as_of: string | null;
   sources: { id: string; name: string; kind: string; is_demo: boolean; freshness: string; url: string | null;
              license_note: string | null; last_success_at: string | null; last_error: string | null;
              in_use: boolean }[];
   ingestion_runs: { id: number; source_id: string; status: string; records: number; rejected: number;
                     message: string | null; started_at: string }[];
-  providers: Record<string, { enabled: boolean; description: string }>;
+  providers: Record<string, { enabled: boolean; setting?: string; description: string }>;
 }
 
 export interface SearchResult {
-  type: "instrument" | "indicator" | "region";
+  type: "instrument" | "indicator" | "region" | "news";
   id: string;
   label: string;
   sub: string;

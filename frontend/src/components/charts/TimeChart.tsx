@@ -55,13 +55,13 @@ export function TimeChart({
         lastValueVisible: !dim,
         priceLineVisible: false,
         crosshairMarkerRadius: 4,
-        crosshairMarkerBorderColor: "#10141b",
+        crosshairMarkerBorderColor: "#131a23",
         crosshairMarkerBorderWidth: 2,
         title: "",
       });
       line.setData(s.points.filter((p) => p.v !== null).map((p) => ({ time: toTime(p.t), value: p.v as number })));
       if (idx === 0 && baseline !== undefined) {
-        line.createPriceLine({ price: baseline, color: "#3a4456", lineWidth: 1, lineStyle: 0, axisLabelVisible: false, title: "" });
+        line.createPriceLine({ price: baseline, color: "#8b98a966", lineWidth: 1, lineStyle: 0, axisLabelVisible: false, title: "" });
       }
     });
     chart.timeScale().fitContent();
@@ -77,7 +77,7 @@ export function TimeChart({
   return (
     <div>
       {legend && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 pt-2 pb-1 text-[11.5px]" aria-label="Legend">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 pt-2 pb-1 text-[12px]" aria-label="Legend">
           <span className="num text-muted">{t ? fmtDate(t) : ""}</span>
           {series.map((s, i) => {
             const v = lookup[i].get(t);

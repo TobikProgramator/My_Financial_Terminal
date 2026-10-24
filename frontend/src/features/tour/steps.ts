@@ -84,8 +84,8 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: "intelligence", route: "/intelligence?item=n-us-cpi", target: "intel-detail", chapter: "Market intelligence",
-    title: "Facts, interpretation and analysis - kept apart",
-    body: "Each item separates verifiable facts (computed from stored data at read time), interpretations attributed to a named source, and machine-generated analysis labelled with how it was produced. Linked instruments, indicators and events are one click away.",
+    title: "Observations, interpretation and analysis - kept apart",
+    body: "Each item separates observations (computed from our stored data at read time, so they match the charts), interpretations attributed to a named source, and machine-generated analysis labelled with how it was produced. Linked instruments, indicators and events are one click away.",
     why: "Separating what happened from what someone thinks it means is essential when news, opinion and AI-generated text mix.",
   },
   {

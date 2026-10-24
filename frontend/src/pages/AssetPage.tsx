@@ -1,20 +1,20 @@
-import { CandlestickChart, GitCompareArrows, LineChart, NotebookPen } from "lucide-react";
+import { GitCompareArrows } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AddToWatchlist } from "@/components/AddToWatchlist";
-import { PriceChart, type ChartStyle } from "@/components/charts/PriceChart";
+import { PriceChart, type ChartType } from "@/components/charts/PriceChart";
 import { Sparkline } from "@/components/charts/Sparkline";
-import { ImportanceDots, KindIcon } from "@/components/MarketBits";
-import { Button, ClassTag, Delta, DemoTag, ErrorState, LoadingRows, Panel, Segmented, Skeleton, SourceBadge, Stat } from "@/components/ui";
+import { fmtEventValue, ImportanceDots } from "@/components/MarketBits";
+import { Button, Delta, ErrorState, LoadingRows, Panel, Segmented, Select, Skeleton, SourceBadge } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import {
-  fmtBp, fmtCompact, fmtDate, fmtDateTime, fmtInt, fmtLevel, fmtNum, fmtPct,
+  ASSET_CLASS_LABEL, fmtBp, fmtCompact, fmtDate, fmtDateTime, fmtInt, fmtLevel, fmtNum, fmtPct,
 } from "@/lib/format";
 import { useHistory, useInstrument, useInvalidatingMutation } from "@/lib/hooks";
 import { KEYS, storage } from "@/lib/storage";
 import type { InstrumentDetail } from "@/lib/types";
 
-const RANGES = ["1M", "3M", "6M", "YTD", "1Y", "3Y", "5Y"] as const;
+const RANGES = ["1M", "3M", "6M", "YTD", "1Y", "3Y", "5Y", "MAX"] as const;
 const PERF_PERIODS = ["1D", "1W", "1M", "3M", "YTD", "1Y", "3Y"] as const;
 
 export function AssetPage() {
@@ -22,7 +22,10 @@ export function AssetPage() {
   const iid = id.toUpperCase();
   const { data: d, error, isLoading, refetch } = useInstrument(iid);
   const [range, setRange] = useState<string>("1Y");
-  const [style, setStyle] = useState<ChartStyle>(() => storage.get<ChartStyle>(KEYS.chartStyle, "area"));
+  const [style, setStyle] = useState<ChartType>(() => {
+    const v = storage.get<string>(KEYS.chartStyle, "line");
+    return (["line", "area", "candles", "bars"].includes(v) ? v : v === "candles" ? "candles" : "line") as ChartType;
+  });
   const hist = useHistory(iid, range);
 
   if (error) {
@@ -39,20 +42,15 @@ export function AssetPage() {
   const isYield = d.quote_type === "yield";
 
   return (
-    <div className="space-y-3">
-      <header className="flex flex-wrap items-start justify-between gap-3 border border-line bg-panel px-4 py-3">
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[19px] font-semibold tracking-tight">{d.symbol}</h1>
+          <div className="flex flex-wrap items-baseline gap-x-2.5">
+            <h1 className="page-title">{d.symbol}</h1>
             <span className="text-[14px] text-ink-2">{d.name}</span>
-            <ClassTag cls={d.asset_class} />
           </div>
-          <p className="mt-0.5 text-[11.5px] text-muted">
-            {[d.exchange, d.sector, d.country, isYield ? "Yield, % p.a." : `Quoted in ${d.currency}`,
-              d.calendar === "daily" ? "Trades 7 days a week" : null].filter(Boolean).join(" · ")}
-          </p>
           <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="num text-[26px] leading-none font-medium text-ink">{fmtLevel(d.last, d.quote_type)}</span>
+            <span className="num text-[30px] leading-none font-medium text-ink">{fmtLevel(d.last, d.quote_type)}</span>
             {!isYield && <span className="text-[12px] text-muted">{d.currency}</span>}
             <span className="num text-[14px]">
               {isYield ? <Delta value={d.perf["1D"]} quoteType="yield" icon /> : (
@@ -66,70 +64,80 @@ export function AssetPage() {
                 </>
               )}
             </span>
-            <span className="text-[11.5px] text-muted">Close {fmtDate(d.as_of)}</span>
+            <span className="text-[12px] text-muted">at close</span>
           </div>
+          <p className="mt-2 text-[12px] text-muted">
+            {[ASSET_CLASS_LABEL[d.asset_class] ?? d.asset_class, d.exchange, d.sector, d.country,
+              isYield ? "Yield, % p.a." : `Quoted in ${d.currency}`,
+              d.calendar === "daily" ? "Trades 7 days a week" : null].filter(Boolean).join(" · ")}
+          </p>
         </div>
         <div className="flex flex-col items-end gap-2">
           <div className="flex flex-wrap gap-1.5">
             <AddToWatchlist instrumentId={d.id} />
             <Link to={`/compare?ids=${compareIds}&range=1Y`}>
-              <Button><GitCompareArrows className="size-3.5" />Compare</Button>
+              <Button><GitCompareArrows aria-hidden className="size-3.5" />Compare</Button>
             </Link>
           </div>
           <SourceBadge p={d.provenance} />
         </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
-        <div className="space-y-3 xl:col-span-8">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-5 xl:grid-cols-12">
+        <div className="space-y-5 xl:col-span-8">
           <Panel
             tour="asset-chart"
             title={isYield ? "Yield history" : "Price history"}
             actions={
               <>
                 {!isYield && (
-                  <Segmented label="Chart style" size="xs" value={style}
-                    options={[{ value: "area", label: "Line" }, { value: "candles", label: "Candles" }]}
-                    onChange={(v) => { setStyle(v); storage.set(KEYS.chartStyle, v); }} />
+                  <Select aria-label="Chart type" value={style}
+                    onChange={(e) => { const v = e.target.value as ChartType; setStyle(v); storage.set(KEYS.chartStyle, v); }}>
+                    <option value="line">Line</option>
+                    <option value="area">Area</option>
+                    {hist.data?.has_ohlc && <option value="candles">Candles</option>}
+                    {hist.data?.has_ohlc && <option value="bars">OHLC bars</option>}
+                  </Select>
                 )}
-                <Segmented label="Range" value={range} options={RANGES} onChange={setRange} />
+                <Segmented label="Range" value={range}
+                  options={RANGES.filter((r) => !hist.data?.available_ranges || hist.data.available_ranges.includes(r))}
+                  onChange={setRange} />
               </>
             }
           >
             {hist.error ? <ErrorState error={hist.error} compact onRetry={() => hist.refetch()} /> :
-              !hist.data ? <Skeleton className="m-3 h-[340px]" /> : hist.data.bars.length < 2 ? (
-                <p className="p-8 text-center text-[12.5px] text-muted">No price history available for this range.</p>
+              !hist.data ? <Skeleton className="m-3 h-[430px]" /> : hist.data.bars.length < 2 ? (
+                <p className="p-8 text-center text-[13px] text-muted">No price history available for this range.</p>
               ) : (
                 <>
-                  <PriceChart bars={hist.data.bars} quoteType={d.quote_type} style={style} currency={d.currency} />
-                  <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line px-3 py-1.5 text-[11.5px] text-muted">
+                  <PriceChart bars={hist.data.bars} quoteType={d.quote_type} type={style} currency={d.currency} height={430} />
+                  <div className="flex flex-wrap gap-x-5 gap-y-1 px-3 py-2 text-[12px] text-muted">
                     <span>{range} change <Delta value={hist.data.change} quoteType={d.quote_type} className="ml-1" /></span>
                     <span>High <span className="num text-ink">{fmtLevel(hist.data.high, d.quote_type)}</span></span>
                     <span>Low <span className="num text-ink">{fmtLevel(hist.data.low, d.quote_type)}</span></span>
                     <span>{hist.data.bars.length} observations</span>
-                    {hist.data.truncated && <span className="text-warn">History starts after the range begins</span>}
-                    <span className="ml-auto inline-flex items-center gap-1">
-                      {style === "candles" && !isYield ? <CandlestickChart className="size-3" /> : <LineChart className="size-3" />}
-                      Drag to pan · pinch to zoom
-                    </span>
+                    {hist.data.truncated && <span className="text-ink">History starts after the range begins</span>}
+                    <span className="ml-auto">Drag to pan · pinch to zoom</span>
                   </div>
                 </>
               )}
           </Panel>
-          <Panel title="Performance">
-            <div className="grid grid-cols-4 gap-px bg-line sm:grid-cols-7">
+
+          <section aria-label="Performance">
+            <dl className="grid grid-cols-4 divide-x divide-line border-y border-line sm:grid-cols-7">
               {PERF_PERIODS.map((p) => (
-                <div key={p} className="bg-panel px-3 py-2">
-                  <div className="text-[10.5px] tracking-wider text-muted uppercase">{p}</div>
-                  <Delta value={d.perf[p]} quoteType={d.quote_type} className="mt-0.5 text-[13.5px]" />
+                <div key={p} className="px-3 py-2 first:pl-0">
+                  <dt className="text-[12px] text-muted">{p}</dt>
+                  <dd className="mt-0.5"><Delta value={d.perf[p]} quoteType={d.quote_type} className="text-[14px]" /></dd>
                 </div>
               ))}
-            </div>
-          </Panel>
+            </dl>
+          </section>
+
           {d.description && (
-            <Panel title="About">
-              <p className="px-3 py-2.5 text-[12.5px] leading-relaxed text-ink-2">{d.description}</p>
-            </Panel>
+            <Section title="About">
+              <p className="max-w-prose text-[13px] leading-relaxed text-ink-2">{d.description}</p>
+            </Section>
           )}
         </div>
         <div className="xl:col-span-4">
@@ -137,61 +145,99 @@ export function AssetPage() {
         </div>
       </div>
 
-      <div data-tour="asset-context" className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-4">
-        <Panel title="Related intelligence">
-          {d.news.length === 0 ? <p className="p-3 text-[12px] text-muted">No items mention this instrument.</p> : (
-            <ul className="divide-y divide-line">
-              {d.news.map((n) => (
-                <li key={n.id}>
-                  <Link to={`/intelligence?item=${n.id}`} className="block px-3 py-2 hover:bg-panel-2">
-                    <p className="text-[12.5px] leading-snug text-ink">{n.headline}</p>
-                    <p className="mt-0.5 text-[10.5px] text-muted">{fmtDateTime(n.published_at)} · <span className="text-demo">simulated</span></p>
+      <div data-tour="asset-context" className="grid grid-cols-1 gap-x-4 gap-y-5 border-t border-line pt-5 xl:grid-cols-12">
+        <div className="space-y-5 xl:col-span-8">
+          <Section title="Related intelligence" actions={d.news.length > 0 ? <Link to={`/intelligence?instrument=${d.id}`} className="text-[12px] text-ink-2 hover:text-ink">All items →</Link> : undefined}>
+            {d.news.length === 0 ? <p className="text-[12px] text-muted">No items mention this instrument.</p> : (
+              <ul className="divide-y divide-line border-y border-line">
+                {d.news.map((n) => (
+                  <li key={n.id}>
+                    <Link to={`/intelligence?item=${n.id}`} className="block py-2 hover:bg-panel-2">
+                      <p className="text-[13px] leading-snug text-ink">{n.headline}</p>
+                      <p className="mt-0.5 text-[12px] text-muted">{fmtDateTime(n.published_at)} · simulated</p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+          <Section title="Upcoming events" actions={<Link to="/calendar" className="text-[12px] text-ink-2 hover:text-ink">Full calendar →</Link>}>
+            {d.events.length === 0 ? <p className="text-[12px] text-muted">No scheduled events linked to this instrument.</p> : (
+              <ul className="divide-y divide-line border-y border-line">
+                {d.events.map((e) => (
+                  <li key={e.id} className="flex items-center gap-3 py-2 text-[12px]">
+                    <span className="num w-[150px] shrink-0 whitespace-nowrap text-muted">{fmtDateTime(e.scheduled_at)}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink">{e.title}</span>
+                    <ImportanceDots n={e.importance} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </div>
+        <div className="space-y-5 xl:col-span-4">
+          <Section title="Macro context" actions={<span className="text-[12px] text-muted">latest · change</span>}>
+            {d.macro_context.length === 0 ? <p className="text-[12px] text-muted">No indicators are linked to this instrument.</p> : (
+              <ul className="divide-y divide-line border-y border-line">
+                {d.macro_context.map((c) => (
+                  <li key={c.id}>
+                    <Link to={`/calendar?indicator=${c.id}`} className="flex items-baseline gap-2 py-1.5 text-[12px] hover:bg-panel-2"
+                      data-tip={c.reason === "linked" ? "Referenced by an intelligence item or event that mentions this instrument" : `Same region (${c.region}); no direct link`}>
+                      <span className="min-w-0 flex-1 truncate text-ink">{c.name}</span>
+                      <span className="text-[11px] text-muted">{c.reason === "linked" ? "linked" : c.region}</span>
+                      <span className="num w-16 text-right text-ink">{c.latest ? fmtEventValue(c.latest.value, c.unit) : "—"}</span>
+                      <span className="num w-14 text-right text-ink-2">
+                        {c.change !== null && c.change !== 0 ? `${c.change > 0 ? "▲" : "▼"} ${fmtNum(Math.abs(c.change), c.unit === "k jobs" ? 0 : 2)}` : "—"}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {d.macro_context.length > 0 && <p className="mt-1 text-[12px] text-muted">Indicators show context, not cause.</p>}
+          </Section>
+          <Section title="Related instruments" actions={<span className="text-[12px] text-muted">1M</span>}>
+            <ul className="divide-y divide-line border-y border-line">
+              {d.related.map((r) => (
+                <li key={r.id}>
+                  <Link to={`/asset/${r.id}`} className="flex items-center gap-2 py-1.5 text-[12px] hover:bg-panel-2">
+                    <span className="w-14 shrink-0 font-medium text-ink">{r.symbol}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink-2">{r.name}</span>
+                    <Sparkline values={r.spark} width={48} height={16} />
+                    <Delta value={r.perf["1M"]} quoteType={r.quote_type} className="w-16 text-right" />
                   </Link>
                 </li>
               ))}
             </ul>
-          )}
-        </Panel>
-        <Panel title="Upcoming events">
-          {d.events.length === 0 ? <p className="p-3 text-[12px] text-muted">No scheduled events linked to this instrument.</p> : (
-            <ul className="divide-y divide-line">
-              {d.events.map((e) => (
-                <li key={e.id} className="flex items-center gap-2 px-3 py-2 text-[12px]">
-                  <KindIcon kind={e.kind as never} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-ink">{e.title}</p>
-                    <p className="num text-[10.5px] text-muted">{fmtDateTime(e.scheduled_at)}</p>
-                  </div>
-                  <ImportanceDots n={e.importance} />
-                </li>
-              ))}
-            </ul>
-          )}
-          <Link to="/calendar" className="block border-t border-line px-3 py-1.5 text-[11.5px] text-ink-2 hover:text-ink">Full calendar →</Link>
-        </Panel>
-        <Panel title="Related instruments">
-          <ul className="divide-y divide-line">
-            {d.related.map((r) => (
-              <li key={r.id}>
-                <Link to={`/asset/${r.id}`} className="flex items-center gap-2 px-3 py-1.5 text-[12px] hover:bg-panel-2">
-                  <span className="w-14 shrink-0 font-medium text-ink">{r.symbol}</span>
-                  <span className="min-w-0 flex-1 truncate text-ink-2">{r.name}</span>
-                  <Sparkline values={r.spark} width={48} height={16} />
-                  <Delta value={r.perf["1M"]} quoteType={r.quote_type} className="w-16 text-right" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <p className="border-t border-line px-3 py-1.5 text-[10.5px] text-muted">Change: 1 month</p>
-        </Panel>
-        <NotesPanel d={d} />
+          </Section>
+          <NotesPanel d={d} />
+        </div>
       </div>
     </div>
   );
 }
 
+function Section({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section>
+      <div className="flex items-center justify-between pb-1.5">
+        <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
+        {actions}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 function row(label: string, value: React.ReactNode, tip?: string) {
-  return <Stat key={label} label={label} value={value} tip={tip} />;
+  return (
+    <div key={label} className="flex items-baseline justify-between gap-4 py-1 text-[12px]">
+      <dt className="shrink-0 text-muted">
+        <span data-tip={tip} className={tip ? "cursor-help border-b border-dotted border-muted/60" : undefined}>{label}</span>
+      </dt>
+      <dd className="num min-w-0 text-right text-ink">{value}</dd>
+    </div>
+  );
 }
 
 function StatsPanel({ d }: { d: InstrumentDetail }) {
@@ -300,32 +346,34 @@ function StatsPanel({ d }: { d: InstrumentDetail }) {
   const members = p.members as string[] | undefined;
 
   return (
-    <div data-tour="asset-stats" className="space-y-3">
-      <Panel title={profileTitle} actions={<DemoTag />}>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 p-3">{profile}</dl>
+    <div data-tour="asset-stats" className="rounded-[8px] border border-line bg-panel">
+      <section className="p-3">
+        <h2 className="pb-1 text-[13px] font-semibold text-ink">{profileTitle}</h2>
+        <dl className="divide-y divide-line/60">{profile}</dl>
         {drivers && (
-          <div className="border-t border-line px-3 py-2">
-            <p className="text-[10.5px] tracking-wider text-muted uppercase">Typical drivers</p>
-            <ul className="mt-1 flex flex-wrap gap-1">
-              {drivers.map((x) => <li key={x} className="rounded-[3px] bg-panel-3 px-1.5 py-0.5 text-[11px] text-ink-2">{x}</li>)}
+          <div className="mt-2 border-t border-line pt-2">
+            <p className="text-[12px] text-muted">Typical drivers</p>
+            <ul className="mt-1.5 flex flex-wrap gap-1">
+              {drivers.map((x) => <li key={x} className="rounded-[4px] bg-panel-2 px-1.5 py-0.5 text-[12px] text-ink-2">{x}</li>)}
             </ul>
           </div>
         )}
         {members && members.length > 0 && (
-          <div className="border-t border-line px-3 py-2">
-            <p className="text-[10.5px] tracking-wider text-muted uppercase">Members in this dataset</p>
-            <div className="mt-1 flex flex-wrap gap-1">
-              {members.map((m) => <Link key={m} to={`/asset/${m}`} className="rounded-[3px] bg-panel-3 px-1.5 py-0.5 text-[11px] text-ink hover:bg-line-strong">{m}</Link>)}
+          <div className="mt-2 border-t border-line pt-2">
+            <p className="text-[12px] text-muted">Members in this dataset</p>
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {members.map((m) => <Link key={m} to={`/asset/${m}`} className="rounded-[4px] bg-panel-2 px-1.5 py-0.5 text-[12px] text-ink hover:bg-panel-3">{m}</Link>)}
             </div>
           </div>
         )}
-      </Panel>
-      <Panel title="Risk & trading statistics">
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 p-3">{risk}</dl>
-        <p className="border-t border-line px-3 py-1.5 text-[10.5px] text-muted">
+      </section>
+      <section className="border-t border-line p-3">
+        <h2 className="pb-1 text-[13px] font-semibold text-ink">Risk & trading</h2>
+        <dl className="divide-y divide-line/60">{risk}</dl>
+        <p className="mt-2 text-[12px] text-muted">
           {d.calendar === "daily" ? "Annualised with 365 periods (7-day market)." : "Annualised with 252 trading days."} Computed from {fmtInt(n("observations"))} daily observations.
         </p>
-      </Panel>
+      </section>
     </div>
   );
 }
@@ -336,40 +384,39 @@ function NotesPanel({ d }: { d: InstrumentDetail }) {
   const create = useInvalidatingMutation(
     () => api.createNote({ title: title.trim(), body, instrument_id: d.id }), [["instrument", d.id], ["notes"]]);
   return (
-    <Panel title="Research notes" actions={<NotebookPen aria-hidden className="size-3.5 text-muted" />}>
+    <Section title="Research notes" actions={<Link to="/workspace" className="text-[12px] text-ink-2 hover:text-ink">All notes →</Link>}>
       {d.notes.length > 0 && (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-line border-t border-line">
           {d.notes.map((n) => (
-            <li key={n.id} className="px-3 py-2">
-              <p className="text-[12.5px] font-medium text-ink">{n.title}</p>
+            <li key={n.id} className="py-2">
+              <p className="text-[13px] font-medium text-ink">{n.title}</p>
               <p className="mt-0.5 line-clamp-3 text-[12px] whitespace-pre-line text-ink-2">{n.body}</p>
             </li>
           ))}
         </ul>
       )}
-      <form className="space-y-1.5 border-t border-line p-3" onSubmit={(e) => {
+      <form className="space-y-1.5 border-t border-line pt-3" onSubmit={(e) => {
         e.preventDefault();
         if (title.trim()) create.mutate(undefined, { onSuccess: () => { setTitle(""); setBody(""); } });
       }}>
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={`New note on ${d.symbol}…`} maxLength={120}
-          aria-label="Note title" className="h-7 w-full rounded-[3px] border border-line bg-bg px-2 text-[12px] outline-none focus:border-accent" />
+          aria-label="Note title" className="h-8 w-full rounded-[6px] border border-line bg-bg px-2 text-[13px] outline-none focus:border-accent" />
         {title && (
           <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="Thesis, levels to watch, open questions…"
-            aria-label="Note body" className="w-full rounded-[3px] border border-line bg-bg px-2 py-1 text-[12px] outline-none focus:border-accent" />
+            aria-label="Note body" className="w-full rounded-[6px] border border-line bg-bg px-2 py-1.5 text-[13px] outline-none focus:border-accent" />
         )}
-        <div className="flex items-center justify-between">
-          <Link to="/workspace" className="text-[11px] text-muted hover:text-ink">All notes →</Link>
+        <div className="flex justify-end">
           <Button type="submit" disabled={!title.trim() || create.isPending}>Save note</Button>
         </div>
       </form>
-    </Panel>
+    </Section>
   );
 }
 
 function AssetSkeleton() {
   return (
     <div className="space-y-3">
-      <Skeleton className="h-24 w-full" />
+      <Skeleton className="h-20 w-2/3" />
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
         <Skeleton className="h-[400px] xl:col-span-8" />
         <div className="xl:col-span-4"><LoadingRows rows={10} /></div>

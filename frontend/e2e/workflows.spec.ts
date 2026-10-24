@@ -87,11 +87,11 @@ test("add to watchlist from an asset page persists", async ({ page }) => {
   await expect(page.locator("[data-tour=watchlist-main]").getByRole("link", { name: /SAP SE/ })).toBeVisible();
 });
 
-test("intelligence separates facts, interpretation and analysis", async ({ page }) => {
+test("intelligence separates observations, interpretation and analysis", async ({ page }) => {
   await page.goto("/intelligence?item=n-cnb-cut");
   const d = page.locator("[data-tour=intel-detail]");
   await expect(d.getByText("Czech National Bank cuts repo rate by 25 bp")).toBeVisible();
-  await expect(d.getByText("Facts", { exact: true })).toBeVisible();
+  await expect(d.getByText("Observations", { exact: true })).toBeVisible();
   await expect(d.getByText("Interpretation", { exact: true })).toBeVisible();
   await expect(d.getByText("Generated analysis")).toBeVisible();
   await expect(d.getByText(/CNB monetary-policy decision: actual 3.25%/)).toBeVisible();
@@ -124,9 +124,44 @@ test("Czech real estate: switch metric and region", async ({ page }) => {
 
 test("command palette search navigates", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Market overview" })).toBeVisible();
   await page.keyboard.press("Control+k");
-  await page.getByLabel("Search query").fill("brno");
+  await page.getByLabel("Search instruments, indicators, regions, or learn").fill("brno");
   await expect(page.getByRole("option", { name: /South Moravia real estate/ })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/real-estate\?region=JMK/);
+});
+
+test("compare opens on a preset and keeps an explicitly emptied selection empty", async ({ page }) => {
+  await page.goto("/compare");
+  await expect(page).toHaveURL(/ids=SPX,XAU,BTC/);
+  await expect(page.getByText("Normalised performance")).toBeVisible();
+  await page.goto("/compare?ids=&range=1Y");
+  await expect(page.getByText("No instruments selected")).toBeVisible();
+  await page.getByRole("button", { name: "Czech assets" }).click();
+  await expect(page).toHaveURL(/ids=PX,CEZ/);
+});
+
+test("research connects across sections: asset → macro context → indicator → instruments and news", async ({ page }) => {
+  await page.goto("/asset/NVDA");
+  const macro = page.getByRole("heading", { name: "Macro context" });
+  await expect(macro).toBeVisible();
+  await macro.locator("xpath=ancestor::section").getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/calendar\?indicator=/);
+  await page.goto("/asset/NVDA");
+  await page.getByRole("link", { name: "All items →" }).first().click();
+  await expect(page).toHaveURL(/\/intelligence\?instrument=NVDA/);
+  await expect(page.getByText("Mentioning")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filter" }).click();
+  await expect(page.getByText("Mentioning")).toBeHidden();
+  await page.goto("/calendar?indicator=FED_FUNDS");
+  await expect(page.getByText("Instruments in related coverage")).toBeVisible();
+});
+
+test("dashboard anomalies point to related intelligence without explaining the move", async ({ page }) => {
+  await page.goto("/");
+  const link = page.getByRole("link", { name: /Mentioned in \d+ intelligence item/ }).first();
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(page).toHaveURL(/\/intelligence\?instrument=/);
 });

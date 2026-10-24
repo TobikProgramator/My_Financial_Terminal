@@ -12,7 +12,16 @@ class Settings(BaseSettings):
     database_url: str = f"sqlite:///{BACKEND_DIR / 'data' / 'fi.db'}"
     auto_migrate: bool = True
     auto_seed: bool = True
-    enable_cnb_fx: bool = False
+    # Real data providers. All of these are public sources that need no API key, so they are on by
+    # default; each one replaces the simulated series it covers only after a successful, validated fetch.
+    enable_cnb_fx: bool = True
+    enable_ecb: bool = True
+    enable_treasury: bool = True
+    enable_coingecko: bool = True
+    enable_eurostat: bool = True
+    history_years: int = 5
+    # Re-fetch real sources on start-up when their last successful run is older than this.
+    refresh_after_hours: float = 12.0
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     http_timeout_seconds: float = 10.0
 

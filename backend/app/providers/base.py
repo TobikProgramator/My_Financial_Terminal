@@ -12,6 +12,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+import httpx
+
 
 @dataclass(frozen=True)
 class SourceInfo:
@@ -166,7 +168,34 @@ class RateLimiter:
 
 class Provider(ABC):
     source: SourceInfo
+    #: Instrument and indicator ids this provider supplies. Used to tell users, per series, when a
+    #: configured real source failed and the simulated series is still being shown.
+    covers_instruments: tuple[str, ...] = ()
+    covers_indicators: tuple[str, ...] = ()
 
     @abstractmethod
     def fetch(self) -> ProviderBundle:
         """Fetch and normalize. Raise ProviderError when the source is unavailable."""
+
+
+class HttpProvider(Provider):
+    """Shared HTTP plumbing: one client, a polite client-side rate limit, and upstream errors mapped
+    to ProviderError so the pipeline can keep existing data and record the failure."""
+
+    min_interval_seconds = 1.0
+
+    def __init__(self, timeout: float = 15.0, client: httpx.Client | None = None):
+        self.client = client or httpx.Client(timeout=timeout, headers={"User-Agent": "ts-financial-intelligence/0.2"})
+        self.limiter = RateLimiter(self.min_interval_seconds)
+
+    def get(self, url: str, params: dict | None = None) -> httpx.Response:
+        self.limiter.wait()
+        try:
+            resp = self.client.get(url, params=params)
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"{self.source.name}: request failed ({exc.__class__.__name__}: {exc})") from exc
+        if resp.status_code == 429:
+            raise ProviderError(f"{self.source.name}: rate limited (HTTP 429); try again later")
+        if resp.status_code >= 400:
+            raise ProviderError(f"{self.source.name}: HTTP {resp.status_code} for {resp.request.url}")
+        return resp

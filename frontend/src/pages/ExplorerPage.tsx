@@ -3,7 +3,7 @@ import { useDeferredValue } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AddToWatchlist } from "@/components/AddToWatchlist";
 import { Sparkline } from "@/components/charts/Sparkline";
-import { ClassTag, Delta, DemoTag, ErrorState, LoadingRows, Panel, Segmented, SortHeader } from "@/components/ui";
+import { ClassTag, Delta, ErrorState, LoadingRows, Panel, RowSource, Segmented, SortHeader } from "@/components/ui";
 import { fmtCompact, fmtLevel, fmtNum, fmtPct } from "@/lib/format";
 import { useInstruments } from "@/lib/hooks";
 
@@ -49,8 +49,8 @@ export function ExplorerPage() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-[17px] font-semibold tracking-tight">Market explorer</h1>
-          <p className="text-[12px] text-muted">Every supported instrument with comparable metrics. Click a row to research it. <DemoTag className="ml-1 align-middle" /></p>
+          <h1 className="page-title">Market explorer</h1>
+          <p className="text-[12px] text-muted">Every supported instrument with comparable metrics. Click a row to research it.</p>
         </div>
       </div>
       <Panel
@@ -61,10 +61,10 @@ export function ExplorerPage() {
               <Search aria-hidden className="pointer-events-none absolute top-1.5 left-2 size-3.5 text-muted" />
               <input value={q} onChange={(e) => set("q", e.target.value)} placeholder="Filter name, ticker, sector…"
                 aria-label="Filter instruments"
-                className="h-7 w-56 rounded-[4px] border border-line bg-bg pr-2 pl-7 text-[12px] outline-none focus:border-accent" />
+                className="h-7 w-56 rounded-[6px] border border-line bg-bg pr-2 pl-7 text-[12px] outline-none focus:border-accent" />
             </label>
             <select aria-label="Region" value={region} onChange={(e) => set("region", e.target.value)}
-              className="h-7 rounded-[4px] border border-line bg-bg px-1.5 text-[12px]">
+              className="h-7 rounded-[6px] border border-line bg-bg px-1.5 text-[12px]">
               {REGIONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
           </div>
@@ -79,7 +79,7 @@ export function ExplorerPage() {
               <thead className="border-b border-line">
                 <tr>
                   <SortHeader label="Instrument" k="name" align="left" {...sh} />
-                  <th scope="col" className="px-2 py-1.5 text-left text-[10.5px] font-medium tracking-wider text-muted uppercase">Class</th>
+                  <th scope="col" className="px-2 py-1.5 text-left text-[11px] font-medium tracking-wider text-muted uppercase">Class</th>
                   <SortHeader label="Last" k="last" {...sh} />
                   <SortHeader label="1D" k="perf.1D" {...sh} tip="Yields: change in bp" />
                   <SortHeader label="1W" k="perf.1W" {...sh} />
@@ -90,19 +90,20 @@ export function ExplorerPage() {
                   {showFundamentals && <SortHeader label="Mkt cap" k="market_cap" {...sh} tip="Native currency; stocks and crypto only" />}
                   {showFundamentals && <SortHeader label="P/E" k="pe_ttm" {...sh} tip="Price / trailing 12-month EPS; stocks only" />}
                   {showFundamentals && <SortHeader label="Div yld" k="dividend_yield" {...sh} />}
-                  <th scope="col" className="px-2 py-1.5 text-right text-[10.5px] font-medium tracking-wider text-muted uppercase">3M</th>
+                  <th scope="col" className="px-2 py-1.5 text-right text-[11px] font-medium tracking-wider text-muted uppercase">3M</th>
                   <th scope="col"><span className="sr-only">Watchlist</span></th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((r) => (
                   <tr key={r.id} onClick={() => navigate(`/asset/${r.id}`)} className="cursor-pointer border-b border-line/60 hover:bg-panel-2">
-                    <td className="max-w-[260px] px-2 py-1.5 pl-3">
-                      <Link to={`/asset/${r.id}`} onClick={(e) => e.stopPropagation()} className="block truncate">
-                        <span className="font-medium text-ink">{r.symbol}</span>
+                    <td className="max-w-[360px] px-2 py-1 pl-3">
+                      <Link to={`/asset/${r.id}`} onClick={(e) => e.stopPropagation()} className="block truncate"
+                        title={[r.exchange, r.sector, r.currency].filter(Boolean).join(" · ")}>
+                        <RowSource sourceId={r.source_id} className="mr-1.5" /><span className="font-medium text-ink">{r.symbol}</span>
                         <span className="ml-2 text-ink-2">{r.name}</span>
+                        <span className="ml-2 text-[12px] text-muted">{[r.sector ?? r.exchange, r.currency].filter(Boolean).join(" · ")}</span>
                       </Link>
-                      <span className="text-[10.5px] text-muted">{[r.exchange, r.sector, r.currency].filter(Boolean).join(" · ")}</span>
                     </td>
                     <td className="px-2"><ClassTag cls={r.asset_class} /></td>
                     <td className="num px-2 text-right text-ink">{fmtLevel(r.last, r.quote_type)}</td>
@@ -121,7 +122,7 @@ export function ExplorerPage() {
                 ))}
               </tbody>
             </table>
-            {items.length === 0 && <p className="p-6 text-center text-[12.5px] text-muted">No instruments match these filters.</p>}
+            {items.length === 0 && <p className="p-6 text-center text-[13px] text-muted">No instruments match these filters.</p>}
           </div>
         )}
       </Panel>

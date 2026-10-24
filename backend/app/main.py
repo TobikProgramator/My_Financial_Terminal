@@ -1,4 +1,5 @@
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -9,7 +10,7 @@ from fastapi.responses import JSONResponse
 from app.api import market, research, system, user
 from app.config import get_settings
 from app.db import SessionLocal
-from app.ingestion.pipeline import is_seeded, seed
+from app.ingestion.pipeline import is_seeded, refresh_real, seed
 
 log = logging.getLogger("fi")
 
@@ -34,9 +35,21 @@ async def lifespan(_app: FastAPI):
     if settings.auto_seed:
         with SessionLocal() as session:
             if not is_seeded(session):
-                log.info("Empty database - seeding demo dataset")
+                log.info("Empty database - seeding demo dataset and real sources")
                 seed(session, settings)
+            else:
+                # Refresh real sources that are older than REFRESH_AFTER_HOURS without blocking start-up.
+                threading.Thread(target=_refresh_in_background, args=(settings,), daemon=True).start()
     yield
+
+
+def _refresh_in_background(settings) -> None:
+    try:
+        with SessionLocal() as session:
+            for run in refresh_real(session, settings, only_stale=True):
+                log.info("refresh %s: %s %s", run.source_id, run.status, run.message)
+    except Exception:  # never let a background refresh take the API down
+        log.exception("background refresh failed")
 
 
 app = FastAPI(title="Financial Intelligence Platform API", version="0.1.0", lifespan=lifespan)

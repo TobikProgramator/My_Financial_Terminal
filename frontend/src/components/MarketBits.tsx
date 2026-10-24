@@ -8,9 +8,9 @@ import { Sparkline } from "./charts/Sparkline";
 /** Diverging background for a return cell: green/red by sign, alpha by magnitude vs. a horizon scale. */
 export function heatStyle(v: number | null | undefined, scale: number): React.CSSProperties {
   if (v === null || v === undefined || !Number.isFinite(v)) return {};
-  const a = Math.min(1, Math.abs(v) / scale) * 0.42;
+  const a = Math.min(1, Math.abs(v) / scale) * 0.26;
   if (a < 0.02) return {};
-  return { backgroundColor: v > 0 ? `rgb(38 194 129 / ${a})` : `rgb(240 82 94 / ${a})` };
+  return { backgroundColor: v > 0 ? `rgb(53 201 139 / ${a})` : `rgb(240 100 100 / ${a})` };
 }
 
 export const HEAT_SCALE: Record<string, { price: number; yield: number }> = {
@@ -27,7 +27,7 @@ export function ImportanceDots({ n }: { n: number }) {
   return (
     <span className="inline-flex gap-0.5" aria-label={`Importance ${n} of 3`} data-tip={["", "Low", "Medium", "High"][n] + " importance"}>
       {[1, 2, 3].map((i) => (
-        <span key={i} className={clsx("size-1.5 rounded-full", i <= n ? "bg-accent" : "bg-line-strong")} />
+        <span key={i} className={clsx("size-1.5 rounded-full", i <= n ? "bg-ink-2" : "bg-line-strong")} />
       ))}
     </span>
   );
@@ -52,12 +52,12 @@ export function IndicatorTile({ ind, onClick, active }: { ind: Indicator; onClic
     <>
       <div className="flex items-start justify-between gap-2">
         <span className="text-[11px] leading-tight text-ink-2">{ind.name}</span>
-        <span className="text-[10px] font-semibold text-muted">{ind.region}</span>
+        <span className="text-[11px] font-semibold text-muted">{ind.region}</span>
       </div>
       <div className="mt-1.5 flex items-end justify-between gap-2">
         <div>
           <div className="num text-[17px] leading-none text-ink">{l ? fmtEventValue(l.value, ind.unit) : "—"}</div>
-          <div className="mt-1 text-[10.5px] text-muted">
+          <div className="mt-1 text-[11px] text-muted">
             {l ? (ind.frequency === "D" ? `since ${fmtDate(l.period)}` : fmtPeriod(l.period, ind.frequency)) : ""}
             {chg !== null && chg !== 0 && (
               <span className="num ml-1.5 text-ink-2">
@@ -66,7 +66,7 @@ export function IndicatorTile({ ind, onClick, active }: { ind: Indicator; onClic
             )}
           </div>
         </div>
-        {ind.spark && <Sparkline values={ind.spark} width={64} height={22} color="#5b9cf5" />}
+        {ind.spark && <Sparkline values={ind.spark} width={64} height={22} color="#4c8dff" />}
       </div>
     </>
   );

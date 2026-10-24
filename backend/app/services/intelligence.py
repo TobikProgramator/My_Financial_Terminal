@@ -179,6 +179,31 @@ def resolve_fact(session: Session, spec: dict) -> dict:
     return _unavailable(spec, f"unknown fact kind {kind!r}")
 
 
+def _real_source_of(session: Session, spec: dict) -> m.DataSource | None:
+    """The non-demo source now behind a fact's instrument or indicator, if any."""
+    src_id = None
+    if spec.get("instrument"):
+        s = cache.get_all(session).get(spec["instrument"])
+        src_id = s.source_id if s else None
+    elif spec.get("indicator"):
+        o = session.scalars(select(m.IndicatorObservation)
+                            .where(m.IndicatorObservation.indicator_id == spec["indicator"]).limit(1)).first()
+        src_id = o.source_id if o else None
+    src = session.get(m.DataSource, src_id) if src_id else None
+    return src if src is not None and not src.is_demo else None
+
+
+def resolve_item_fact(session: Session, spec: dict, item_is_demo: bool) -> dict:
+    """Resolve a fact for a news item. A *simulated* item must not borrow numbers from a *real* series:
+    the headline was written about simulated data, so pairing it with real values would mislead."""
+    if item_is_demo:
+        real = _real_source_of(session, spec)
+        if real is not None:
+            return _unavailable(spec, f"this is a simulated item and the data it refers to now comes from "
+                                      f"{real.name}; see the instrument or indicator for real values")
+    return resolve_fact(session, spec)
+
+
 def _item(session: Session, n: m.NewsItem, srcs: dict, full: bool) -> dict:
     out = {
         "id": n.id, "headline": n.headline, "summary": n.summary, "published_at": n.published_at.isoformat(),
@@ -188,7 +213,8 @@ def _item(session: Session, n: m.NewsItem, srcs: dict, full: bool) -> dict:
         "provenance": provenance(srcs.get(n.source_id), n.published_at.date()),
     }
     if full:
-        out["facts"] = [resolve_fact(session, f) for f in (n.facts or [])]
+        src = srcs.get(n.source_id)
+        out["facts"] = [resolve_item_fact(session, f, src is None or src.is_demo) for f in (n.facts or [])]
         out["interpretations"] = n.interpretations or []
         out["analysis"] = {"text": n.analysis, "method": n.analysis_method} if n.analysis else None
         out["events"] = [

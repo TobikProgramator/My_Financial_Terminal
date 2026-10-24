@@ -1,4 +1,4 @@
-import type {
+import type { CompareOptions,
   CalendarEvent, Comparison, Dashboard, History, Indicator, InstrumentDetail, InstrumentSummary, Meta, NewsItem,
   Note, RealEstateOverview, RegionDetail, SavedComparison, SearchResult, Watchlist,
 } from "./types";
@@ -43,16 +43,21 @@ const json = (b: unknown) => JSON.stringify(b);
 
 export const api = {
   meta: () => request<Meta>("/meta"),
+  refresh: () => request<{ runs: { source_id: string; status: string; records: number; message: string | null }[] }>(
+    "/refresh", { method: "POST" }),
   dashboard: () => request<Dashboard>("/dashboard"),
   instruments: (p: { q?: string; asset_class?: string; region?: string; sort?: string; order?: string } = {}) => {
     const qs = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]);
     return request<{ items: InstrumentSummary[]; asset_classes: Record<string, string> }>(`/instruments?${qs}`);
   },
   instrument: (id: string) => request<InstrumentDetail>(`/instruments/${encodeURIComponent(id)}`),
-  history: (id: string, range: string) =>
-    request<History>(`/instruments/${encodeURIComponent(id)}/history?range=${range}`),
-  compare: (ids: string[], range: string) =>
-    request<Comparison>(`/compare?ids=${ids.map(encodeURIComponent).join(",")}&range=${range}`),
+  history: (id: string, range: string, interval: "D" | "W" | "M" = "D", sma: number[] = []) =>
+    request<History>(`/instruments/${encodeURIComponent(id)}/history?range=${range}&interval=${interval}${sma.length ? `&sma=${sma.join(",")}` : ""}`),
+  compare: (ids: string[], range: string, opts: CompareOptions = {}) => {
+    const extra = Object.entries(opts).filter(([, v]) => v !== undefined && v !== null && v !== "")
+      .map(([k, v]) => `&${k}=${encodeURIComponent(String(v))}`).join("");
+    return request<Comparison>(`/compare?ids=${ids.map(encodeURIComponent).join(",")}&range=${range}${extra}`);
+  },
   news: (p: { category?: string; instrument?: string } = {}) => {
     const qs = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]);
     return request<{ items: NewsItem[] }>(`/news?${qs}`);

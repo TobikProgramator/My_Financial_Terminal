@@ -127,7 +127,7 @@ export function TourOverlay() {
           <div className={clsx(dim, "z-[70]")} style={{ top: hole.top, left: hole.left + hole.width, right: 0, height: hole.height }} />
           <div
             aria-hidden
-            className="tour-pulse pointer-events-none fixed z-[71] rounded-[5px] border-2 border-accent"
+            className="tour-pulse pointer-events-none fixed z-[71] rounded-[6px] border-2 border-accent"
             style={{ top: hole.top, left: hole.left, width: hole.width, height: hole.height }}
           />
         </>
@@ -141,7 +141,7 @@ export function TourOverlay() {
         aria-modal="false"
         aria-labelledby="tour-title"
         data-testid="tour-card"
-        className="fixed z-[75] border border-line-strong bg-panel-2 shadow-[0_18px_48px_rgb(0_0_0/0.6)]"
+        className="fixed z-[75] rounded-[8px] border border-line-strong bg-panel-2 shadow-[0_18px_48px_rgb(0_0_0/0.6)]"
         style={{ ...cardStyle, width: w }}
       >
         <div className="flex gap-0.5 px-4 pt-3" aria-hidden>
@@ -156,14 +156,14 @@ export function TourOverlay() {
           ))}
         </div>
         <div className="flex items-center justify-between px-4 pt-2.5">
-          <span className="text-[10.5px] font-semibold tracking-[0.12em] text-accent uppercase">{step.chapter}</span>
+          <span className="text-[11px] font-semibold tracking-[0.12em] text-accent uppercase">{step.chapter}</span>
           <span className="num text-[11px] text-muted" data-testid="tour-progress">
             Step {tour.index + 1} of {total}
           </span>
         </div>
         <div className="px-4 pt-1.5 pb-3">
-          <h2 id="tour-title" className="text-[15px] leading-snug font-semibold text-ink">{step.title}</h2>
-          <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-2">{step.body}</p>
+          <h2 id="tour-title" className="text-[16px] leading-snug font-semibold text-ink">{step.title}</h2>
+          <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">{step.body}</p>
           {step.why && (
             <p className="mt-2.5 flex gap-2 text-[12px] leading-relaxed text-ink-2">
               <Lightbulb aria-hidden className="mt-0.5 size-3.5 shrink-0 text-accent" />
@@ -171,13 +171,13 @@ export function TourOverlay() {
             </p>
           )}
           {step.tryIt && (
-            <p className="mt-2.5 flex gap-2 rounded-[4px] border border-accent/25 bg-accent/5 px-2.5 py-2 text-[12px] leading-relaxed text-ink">
+            <p className="mt-2.5 flex gap-2 rounded-[6px] border border-accent/25 bg-accent/5 px-2.5 py-2 text-[12px] leading-relaxed text-ink">
               <MousePointerClick aria-hidden className="mt-0.5 size-3.5 shrink-0 text-accent" />
               <span><span className="font-medium">Try it: </span>{step.tryIt}</span>
             </p>
           )}
           {missing && (
-            <p className="mt-2 text-[11.5px] text-warn">This part of the screen hasn't loaded yet - you can continue the tour.</p>
+            <p className="mt-2 text-[12px] text-warn">This part of the screen hasn't loaded yet - you can continue the tour.</p>
           )}
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-2">
@@ -193,7 +193,7 @@ export function TourOverlay() {
             </Button>
           </div>
         </div>
-        <div className="hidden px-4 pb-2 text-[10.5px] text-muted sm:block">
+        <div className="hidden px-4 pb-2 text-[11px] text-muted sm:block">
           <Kbd>←</Kbd> <Kbd>→</Kbd> to navigate · <Kbd>Esc</Kbd> to exit
         </div>
       </div>
