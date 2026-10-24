@@ -2,10 +2,10 @@
 name: TS Financial Intelligence
 description: A minimalist, premium financial research terminal: charcoal surfaces, hairline borders, one restrained blue.
 colors:
-  background: "#0B0F14"
-  surface: "#131A23"
-  elevated: "#1B2430"
-  border: "#263241"
+  background: "#040609"
+  surface: "#0A0E15"
+  elevated: "#101620"
+  border: "#1A222D"
   text-primary: "#E8EDF3"
   text-secondary: "#8B98A9"
   accent-blue: "#4C8DFF"
@@ -111,10 +111,10 @@ A charcoal base with blue-grey text, one blue, and two direction colours. This i
 - **Positive Green** (#35C98B) and **Negative Red** (#F06464): direction of change, always paired with a sign or arrow. Green also marks verified facts and ok status.
 
 ### Neutral
-- **Background** (#0B0F14): page and sidebar.
-- **Surface** (#131A23): panels and chart areas.
-- **Elevated** (#1B2430): panel hover, subtle buttons, dropdowns, dialogs, tooltips and the tour card.
-- **Border** (#263241): every divider, outline and axis line.
+- **Background** (#040609): page and sidebar.
+- **Surface** (#0A0E15): panels and chart areas.
+- **Elevated** (#101620): panel hover, subtle buttons, dropdowns, dialogs, tooltips and the tour card.
+- **Border** (#1A222D): every divider, outline and axis line.
 - **Text Primary** (#E8EDF3) and **Text Secondary** (#8B98A9): all text; secondary is at least 5:1 on every surface.
 
 ### Chart series

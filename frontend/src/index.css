@@ -7,18 +7,18 @@
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-bg: #0b0f14;          /* background: deep charcoal */
-  --color-sidebar: #0b0f14;     /* sidebar shares the background; a border separates it */
-  --color-panel: #131a23;       /* surface: panels, charts */
-  --color-panel-2: #1b2430;     /* elevated: dropdowns, overlays, hover, panel headers */
-  --color-panel-3: color-mix(in srgb, #4c8dff 14%, #131a23); /* selected rows and active options: the accent at low strength */
-  --color-line: #263241;        /* borders and separators */
-  --color-line-strong: #263241;
+  --color-bg: #040609;          /* background: deep void charcoal */
+  --color-sidebar: #040609;     /* sidebar shares the background; a border separates it */
+  --color-panel: #0a0e15;       /* surface: panels, charts */
+  --color-panel-2: #101620;     /* elevated: dropdowns, overlays, hover, panel headers */
+  --color-panel-3: color-mix(in srgb, #4c8dff 14%, #0a0e15); /* selected rows and active options: the accent at low strength */
+  --color-line: #1a222d;        /* borders and separators */
+  --color-line-strong: #1a222d;
   --color-ink: #e8edf3;         /* primary text */
   --color-ink-2: #8b98a9;       /* secondary text (>=5:1 on every surface) */
   --color-muted: #8b98a9;
   --color-accent: #4c8dff;      /* primary accent: buttons, active states, links, focus */
-  --color-accent-ink: #0b0f14;
+  --color-accent-ink: #040609;
   --color-up: #35c98b;
   --color-down: #f06464;
   --color-flat: #8b98a9;
@@ -94,7 +94,7 @@ main:focus-visible {
 /* Slim scrollbars in panels */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #263241 transparent;
+  scrollbar-color: #1a222d transparent;
 }
 
 /* Tooltip primitive (data-tip attribute) */

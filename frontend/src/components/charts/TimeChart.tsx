@@ -3,7 +3,7 @@ import {
 } from "lightweight-charts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtDate } from "@/lib/format";
-import { baseOptions } from "./theme";
+import { baseOptions, CHART_COLORS } from "./theme";
 
 export interface TimeSeriesInput {
   id: string;
@@ -55,7 +55,7 @@ export function TimeChart({
         lastValueVisible: !dim,
         priceLineVisible: false,
         crosshairMarkerRadius: 4,
-        crosshairMarkerBorderColor: "#131a23",
+        crosshairMarkerBorderColor: CHART_COLORS.surface,
         crosshairMarkerBorderWidth: 2,
         title: "",
       });

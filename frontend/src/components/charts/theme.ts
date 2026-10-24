@@ -1,9 +1,9 @@
 import { ColorType, CrosshairMode, type DeepPartial, type ChartOptions, LineStyle } from "lightweight-charts";
 
 export const CHART_COLORS = {
-  surface: "#131a23",
-  grid: "#1c2633",
-  axis: "#263241",
+  surface: "#0a0e15",
+  grid: "#121923",
+  axis: "#1a222d",
   text: "#8b98a9",
   crosshair: "#8b98a9",
   up: "#35c98b",
@@ -33,8 +33,8 @@ export function baseOptions(): DeepPartial<ChartOptions> {
                  lockVisibleTimeRangeOnResize: true },
     crosshair: {
       mode: CrosshairMode.Magnet,
-      vertLine: { color: CHART_COLORS.crosshair, width: 1, style: LineStyle.Solid, labelBackgroundColor: "#1b2430" },
-      horzLine: { color: CHART_COLORS.crosshair, width: 1, style: LineStyle.Dashed, labelBackgroundColor: "#1b2430" },
+      vertLine: { color: CHART_COLORS.crosshair, width: 1, style: LineStyle.Solid, labelBackgroundColor: "#101620" },
+      horzLine: { color: CHART_COLORS.crosshair, width: 1, style: LineStyle.Dashed, labelBackgroundColor: "#101620" },
     },
     handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
     handleScroll: { mouseWheel: false, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
