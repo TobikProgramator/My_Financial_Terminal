@@ -169,16 +169,20 @@ class RealEstateRegion(Base):
     source_id: Mapped[str] = mapped_column(ForeignKey("data_sources.id"))
 
 
-class RealEstateObservation(Base):
-    __tablename__ = "re_observations"
+class ReSeries(Base):
+    """One real-estate statistic for a region (or ``CZ``, national) and period.
 
-    region_id: Mapped[str] = mapped_column(
-        ForeignKey("re_regions.id", ondelete="CASCADE"), primary_key=True
-    )
-    period: Mapped[date] = mapped_column(Date, primary_key=True)  # first day of quarter
-    price_per_m2: Mapped[float] = mapped_column(Float)  # CZK, existing flats, asking
-    rent_per_m2: Mapped[float] = mapped_column(Float)  # CZK / month
-    avg_gross_wage: Mapped[float] = mapped_column(Float)  # CZK / month
+    Metrics: ``flat_price_m2`` / ``house_price_m2`` (CZK per m2, annual), ``flat_index`` (2015 = 100,
+    quarterly), ``wage`` (average gross monthly wage, CZK, annual), ``hpi`` (national house price index,
+    2015 = 100, quarterly). Periods are the first day of the year or quarter.
+    """
+
+    __tablename__ = "re_series"
+
+    region_id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    metric: Mapped[str] = mapped_column(String(24), primary_key=True)
+    period: Mapped[date] = mapped_column(Date, primary_key=True)
+    value: Mapped[float] = mapped_column(Float)
     source_id: Mapped[str] = mapped_column(ForeignKey("data_sources.id"))
 
 
@@ -217,6 +221,9 @@ class User(Base):
         back_populates="user", cascade="all, delete-orphan"
     )
     watchlists: Mapped[list["Watchlist"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    saved_properties: Mapped[list["SavedProperty"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
     comparisons: Mapped[list["SavedComparison"]] = relationship(
@@ -323,3 +330,61 @@ class ResearchNote(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
     user: Mapped[User | None] = relationship(back_populates="notes")
+
+
+class ProviderCache(Base):
+    """Cached response of an on-demand provider (listing searches and details), shared by all users.
+
+    Keyed by a hash of endpoint + canonical query, so identical searches reuse one upstream request.
+    """
+
+    __tablename__ = "provider_cache"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32), index=True)
+    endpoint: Mapped[str] = mapped_column(String(32))
+    params: Mapped[dict] = mapped_column(JSON)
+    payload: Mapped[dict] = mapped_column(JSON)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class ProviderStatus(Base):
+    """Connection state and quota of an on-demand provider, updated from every response (no extra calls)."""
+
+    __tablename__ = "provider_status"
+
+    provider: Mapped[str] = mapped_column(String(32), primary_key=True)
+    state: Mapped[str] = mapped_column(String(24), default="unknown")  # ok | unauthorized | quota_exceeded | ...
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    last_error_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    quota_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quota_remaining: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quota_reset_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    quota_observed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    plan_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    plan_history_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # last /v1/me
+    month: Mapped[str | None] = mapped_column(String(7), nullable=True)  # "2026-10"
+    requests_made: Mapped[int] = mapped_column(Integer, default=0)  # upstream requests this month, this app
+
+
+class SavedProperty(Base):
+    """A listing a user bookmarked, with the few fields shown in the list as they were when saved."""
+
+    __tablename__ = "saved_properties"
+    __table_args__ = (UniqueConstraint("user_id", "offer_id", name="uq_saved_property"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    offer_id: Mapped[str] = mapped_column(String(128))
+    offer_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    price_total: Mapped[float | None] = mapped_column(Float, nullable=True)
+    living_area: Mapped[float | None] = mapped_column(Float, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    saved_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    user: Mapped[User | None] = relationship(back_populates="saved_properties")

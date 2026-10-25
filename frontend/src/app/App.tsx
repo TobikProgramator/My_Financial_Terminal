@@ -3,6 +3,7 @@ import { Route, Routes, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/features/auth/AuthProvider";
 import { CurrencyProvider } from "@/features/currency/CurrencyContext";
 import { TourProvider } from "@/features/tour/TourProvider";
+import { useFeatures } from "@/lib/hooks";
 import { AccountPage } from "@/pages/AccountPage";
 import { AssetPage } from "@/pages/AssetPage";
 import { AuthCallbackPage } from "@/pages/AuthCallbackPage";
@@ -41,10 +42,11 @@ function DefaultLandingRoute() {
 }
 
 export function App() {
+  const { available } = useFeatures();
   return (
     <AuthProvider>
       <CurrencyProvider>
-        <TourProvider>
+        <TourProvider available={available}>
           <Routes>
             <Route element={<Layout />}>
             <Route index element={<DefaultLandingRoute />} />

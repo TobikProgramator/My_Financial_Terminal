@@ -30,4 +30,9 @@ export const KEYS = {
   recent: "tsfi.recent.v1",
   chartStyle: "tsfi.chartStyle.v1",
   startHere: "tsfi.startHere.v1",
+  currency: "tsfi.currency.v1",
+  chartOptions: "tsfi.chartOptions.v1",
+  explorerColumns: "tsfi.explorerColumns.v1",
+  explorerViews: "tsfi.explorerViews.v1",
+  overviewView: "tsfi.overviewView.v1",
 };

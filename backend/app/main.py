@@ -7,10 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth, market, research, system, user
+from app.api import auth, listings, market, research, system, user
 from app.config import get_settings
 from app.db import SessionLocal
-from app.ingestion.pipeline import is_seeded, refresh_real, seed
+from app.ingestion.pipeline import has_demo_data, is_seeded, purge_demo, refresh_real, seed
 
 log = logging.getLogger("fi")
 
@@ -34,13 +34,19 @@ async def lifespan(_app: FastAPI):
         migrate()
     if settings.auto_seed:
         with SessionLocal() as session:
+            if not settings.demo_data and has_demo_data(session):
+                log.info("Real-data mode: removing the simulated dataset %s", purge_demo(session, settings))
             if not is_seeded(session):
                 log.info("Empty database - seeding demo dataset and real sources")
                 seed(session, settings)
             else:
                 # Refresh real sources that are older than REFRESH_AFTER_HOURS without blocking start-up.
                 threading.Thread(target=_refresh_in_background, args=(settings,), daemon=True).start()
+    stop = threading.Event()
+    if settings.refresh_interval_minutes > 0:
+        threading.Thread(target=_refresh_loop, args=(settings, stop), daemon=True).start()
     yield
+    stop.set()
 
 
 def _refresh_in_background(settings) -> None:
@@ -52,12 +58,19 @@ def _refresh_in_background(settings) -> None:
         log.exception("background refresh failed")
 
 
+def _refresh_loop(settings, stop: threading.Event) -> None:
+    """While the API runs, re-check every REFRESH_INTERVAL_MINUTES and refresh sources older than
+    REFRESH_AFTER_HOURS, so end-of-day data appears without a restart or a manual refresh."""
+    while not stop.wait(settings.refresh_interval_minutes * 60):
+        _refresh_in_background(settings)
+
+
 app = FastAPI(title="Financial Intelligence Platform API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origin_list, allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])
 
-for r in (system.router, market.router, research.router, user.router, auth.router):
+for r in (system.router, market.router, research.router, listings.router, user.router, auth.router):
     app.include_router(r, prefix="/api")
 
 

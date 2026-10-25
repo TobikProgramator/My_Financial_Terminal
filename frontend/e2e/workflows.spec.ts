@@ -113,13 +113,13 @@ test("calendar shows released and upcoming events with indicator history", async
 });
 
 test("Czech real estate: switch metric and region", async ({ page }) => {
-  await page.goto("/real-estate");
+  await page.goto("/real-estate?view=market");
   await expect(page.getByText("Prague · Hlavní město Praha")).toBeVisible();
-  await page.getByRole("radio", { name: "Gross yield" }).click();
+  await page.getByRole("radio", { name: "Price / income" }).click();
   await page.getByRole("button", { name: /^Ústí nad Labem:/ }).click();
   await expect(page).toHaveURL(/region=ULK/);
   await expect(page.getByText("Ústí nad Labem · Ústecký kraj")).toBeVisible();
-  await expect(page.getByText("What it takes to make these metrics real")).toBeVisible();
+  await expect(page.getByText("Not covered")).toBeVisible();
 });
 
 test("command palette search navigates", async ({ page }) => {
@@ -134,12 +134,12 @@ test("command palette search navigates", async ({ page }) => {
 
 test("compare opens on a preset and keeps an explicitly emptied selection empty", async ({ page }) => {
   await page.goto("/compare");
-  await expect(page).toHaveURL(/ids=SPX,XAU,BTC/);
+  await expect(page).toHaveURL(/ids=SPX,BRENT,BTC/);
   await expect(page.getByText("Normalised performance")).toBeVisible();
   await page.goto("/compare?ids=&range=1Y");
   await expect(page.getByText("No instruments selected")).toBeVisible();
   await page.getByRole("button", { name: "Czech assets" }).click();
-  await expect(page).toHaveURL(/ids=PX,CEZ/);
+  await expect(page).toHaveURL(/ids=CEZ,KOMB/);
 });
 
 test("research connects across sections: asset → macro context → indicator → instruments and news", async ({ page }) => {
@@ -164,4 +164,82 @@ test("dashboard anomalies point to related intelligence without explaining the m
   await expect(link).toBeVisible();
   await link.click();
   await expect(page).toHaveURL(/\/intelligence\?instrument=/);
+});
+
+test("asset chart: type, interval, moving averages and ranges match the data", async ({ page }) => {
+  await page.goto("/asset/NVDA");
+  const chart = page.locator("[data-tour=asset-chart]");
+  await chart.getByLabel("Chart type").selectOption("candles");
+  await chart.getByRole("button", { name: "Options" }).click();
+  await page.getByRole("radio", { name: "Weekly" }).click();
+  await page.getByLabel("SMA 50").check();
+  await page.keyboard.press("Escape");
+  await expect(chart.getByText(/weekly bars/)).toBeVisible();
+  await expect(chart.getByText("SMA 50").first()).toBeVisible();
+  await expect(chart.getByRole("radio", { name: "MAX" })).toBeVisible();
+  // a yield has no OHLC: candles are not offered
+  await page.goto("/asset/US10Y");
+  await expect(page.locator("[data-tour=asset-chart]").getByLabel("Chart type")).toHaveCount(0);
+});
+
+test("compare views: price levels, relative performance and currency conversion", async ({ page }) => {
+  await page.goto("/compare?ids=SPX,PX,BTC&range=1Y");
+  await page.getByRole("radio", { name: "Price", exact: true }).click();
+  await expect(page.getByText(/Price levels/)).toBeVisible();
+  await page.getByLabel("Comparison currency").selectOption("EUR");
+  await expect(page).toHaveURL(/ccy=EUR/);
+  await expect(page.getByText(/Prices converted to EUR/)).toBeVisible();
+  await page.getByRole("radio", { name: "Relative" }).click();
+  await page.getByLabel("Benchmark").selectOption("SPX");
+  await expect(page.getByText(/Relative to SPX/)).toBeVisible();
+  await page.getByRole("radio", { name: "Rolling corr." }).click();
+  await expect(page.getByText(/Rolling 63-day correlation/)).toBeVisible();
+});
+
+test("explorer: hide columns and save a filtered view", async ({ page }) => {
+  await page.goto("/markets");
+  await page.getByRole("radio", { name: "Crypto" }).click();
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.getByLabel("1 week").uncheck();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("columnheader", { name: "1W" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Views" }).click();
+  await page.getByLabel("View name").fill("Crypto only");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.goto("/markets");
+  await page.getByRole("button", { name: "Views" }).click();
+  await page.getByRole("button", { name: "Crypto only", exact: true }).click();
+  await expect(page).toHaveURL(/class=crypto/);
+});
+
+test("overview views: movers ranks prices and yields separately", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("radio", { name: "Movers" }).click();
+  await expect(page).toHaveURL(/view=movers/);
+  await expect(page.getByText("Top gainers")).toBeVisible();
+  await expect(page.getByText("Yields up most")).toBeVisible();
+  await page.getByRole("radio", { name: "Dashboard" }).click();
+  await expect(page.getByRole("button", { name: "Customize" })).toBeVisible();
+});
+
+test("real estate: listing search without a token explains the setup and spends nothing", async ({ page }) => {
+  await page.goto("/real-estate?view=search");
+  await expect(page.getByText("Listings: Realitní pes · Not configured")).toBeVisible();
+  await expect(page.getByText("Set the filters and search")).toBeVisible();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByText(/Realitní pes is not configured/)).toBeVisible();
+  await expect(page.getByText(/Add REALITNI_PES_API_TOKEN/)).toBeVisible();
+});
+
+test("real estate: investment calculator validates inputs and computes cash flow", async ({ page }) => {
+  await page.goto("/real-estate?view=calculator&price=6000000&area=60");
+  await expect(page.getByText("Complete the highlighted inputs to see results.")).toBeVisible();
+  await page.getByLabel(/Expected monthly rent/).fill("22000");
+  await page.getByLabel(/Mortgage rate/).fill("4.9");
+  const yieldRow = page.locator("div", { has: page.getByText("Gross rental yield", { exact: true }) }).last();
+  await expect(yieldRow).toContainText("4.40%"); // 22,000 x 12 / 6,000,000
+  await expect(page.getByText("100,000 CZK/m²")).toBeVisible();
+  await expect(page.getByText("Sensitivity: mortgage rate")).toBeVisible();
+  await page.getByLabel(/Purchase price/).fill("0");
+  await expect(page.getByText("Enter a purchase price above zero")).toBeVisible();
 });

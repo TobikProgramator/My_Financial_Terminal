@@ -53,7 +53,7 @@ def available_ranges(first: date, last: date, keys: tuple[str, ...] = ("1W", "1M
     A week of slack allows for holidays and the 365-day windows some providers serve, so a series that
     starts a day after "one year ago" still offers 1Y; it never offers 3Y on one year of data.
     """
-    return [k for k in keys if k == "MAX" or range_start(k, last, first) >= first - timedelta(days=7)]
+    return [k for k in keys if k == "MAX" or range_start(k, last, first) >= first - timedelta(days=HISTORY_SLACK_DAYS)]
 
 
 def sma(values: np.ndarray, n: int) -> np.ndarray:
@@ -111,6 +111,11 @@ def change(values: np.ndarray, i0: int, i1: int, quote_type: str) -> float | Non
     return float(b / a - 1.0)
 
 
+# A series may start this many days after a window opens and still count as covering it: providers
+# serve "365 days" windows and markets close on holidays. Longer gaps are reported as missing.
+HISTORY_SLACK_DAYS = 7
+
+
 def period_change(dates: list[date], values: np.ndarray, quote_type: str, range_key: str) -> float | None:
     if len(dates) < 2:
         return None
@@ -119,6 +124,8 @@ def period_change(dates: list[date], values: np.ndarray, quote_type: str, range_
         return change(values, len(values) - 2, len(values) - 1, quote_type)
     start = range_start(range_key, as_of, dates[0])
     i0 = index_at_or_before(dates, start)
+    if i0 is None and (dates[0] - start).days <= HISTORY_SLACK_DAYS:
+        i0 = 0
     if i0 is None:  # history too short for this period -> report missing, not a partial figure
         return None
     return change(values, i0, len(values) - 1, quote_type)

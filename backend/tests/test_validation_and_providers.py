@@ -98,3 +98,30 @@ def test_staleness_flags_old_live_data_but_never_demo_data():
     assert p["update_frequency"] == "End of day" and p["stale"] is True and p["retrieved_at"] is None
     periodic = m.DataSource(id="x", name="x", kind="official", is_demo=False, freshness="periodic")
     assert staleness(periodic, date(2026, 9, 20), today)["stale"] is False  # 40 days < 45
+
+
+def test_periodic_staleness_follows_the_series_frequency():
+    from datetime import date
+
+    from app import models as m
+    from app.services.market import staleness
+
+    src = m.DataSource(id="eurostat", name="Eurostat", kind="official", is_demo=False, freshness="periodic")
+    today = date(2026, 10, 24)
+    assert staleness(src, date(2026, 4, 1), today, "Q")["stale"] is False  # Q2 figure; Q3 not due yet
+    assert staleness(src, date(2026, 1, 1), today, "Q")["stale"] is True  # a quarter behind
+    assert staleness(src, date(2026, 8, 1), today, "M")["stale"] is False
+    assert staleness(src, date(2026, 5, 1), today, "M")["stale"] is True
+
+
+def test_policy_rate_step_series_age_from_last_confirmation():
+    from datetime import date, datetime
+
+    from app import models as m
+    from app.services.market import staleness
+
+    src = m.DataSource(id="ecb", name="ECB", kind="official", is_demo=False, freshness="eod",
+                       last_success_at=datetime(2026, 10, 24, 19, 0))
+    assert staleness(src, date(2026, 9, 16), date(2026, 10, 25), "D") == {"age_days": 1, "stale": False}
+    src.last_success_at = datetime(2026, 10, 1)
+    assert staleness(src, date(2026, 9, 16), date(2026, 10, 25), "D")["stale"] is True

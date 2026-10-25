@@ -1,7 +1,8 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useDashboard } from "@/lib/hooks";
-import { fmtCompact, fmtLevel, type QuoteType } from "@/lib/format";
+import { fmtCompact, fmtLevel } from "@/lib/format";
+import type { QuoteType } from "@/lib/types";
 import { KEYS, storage } from "@/lib/storage";
 
 export type DisplayCurrency = "CZK" | "EUR" | "USD";
@@ -18,16 +19,30 @@ interface CurrencyContextValue {
     options?: { compact?: boolean; showSymbol?: boolean }
   ) => string;
   isConverted: (fromCurrency?: string | null) => boolean;
+  /** Format an instrument's price: converts only money prices, never index points, FX rates or yields. */
+  formatQuote: (value: number | null | undefined, inst: QuoteLike, options?: { showSymbol?: boolean }) => string;
+  /** The unit an instrument's price is shown in (display currency, native currency, "pts" or "%"). */
+  quoteUnit: (inst: QuoteLike) => string;
+  /** Whether this instrument's price is shown converted into the display currency. */
+  quoteConverted: (inst: QuoteLike) => boolean;
+}
+
+export interface QuoteLike {
+  currency: string;
+  asset_class: string;
+  quote_type: QuoteType;
+}
+
+/**
+ * Only amounts of money convert between currencies. An index level is a number of points, an FX rate is
+ * already the price of one currency in another, and a yield is a percentage: none of them is converted.
+ */
+export function isMoneyPrice(inst: QuoteLike): boolean {
+  return inst.quote_type === "price" && inst.asset_class !== "index" && inst.asset_class !== "fx";
 }
 
 const CurrencyContext = createContext<CurrencyContextValue | null>(null);
 
-// Fallback rates if dashboard FX series hasn't loaded yet
-const DEFAULT_RATES: Record<string, number> = {
-  EUR: 1.0,
-  USD: 1.085,
-  CZK: 25.20,
-};
 
 export function CurrencyProvider({ children }: { children: ReactNode }) {
   const { preferences, updatePreferences, isAuthenticated } = useAuth();
@@ -49,14 +64,18 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // Derive exchange rates (units per 1 EUR) from dashboard snapshot FX pairs
+  // Units per 1 EUR, from the stored FX series only. No hard-coded fallback rates: until the FX data has
+  // loaded (or for a currency without an FX series) values stay in their native currency, labelled as such.
   const rates = useMemo(() => {
-    const r: Record<string, number> = { ...DEFAULT_RATES };
+    const r: Record<string, number> = { EUR: 1 };
     const fxRows = dashData?.snapshot?.fx || [];
     const eurusd = fxRows.find((i) => i.id === "EURUSD")?.last;
     const eurczk = fxRows.find((i) => i.id === "EURCZK")?.last;
-
-    if (eurusd && eurusd > 0) r.USD = eurusd;
+    const usdjpy = fxRows.find((i) => i.id === "USDJPY")?.last;
+    if (eurusd && eurusd > 0) {
+      r.USD = eurusd;
+      if (usdjpy && usdjpy > 0) r.JPY = eurusd * usdjpy;
+    }
     if (eurczk && eurczk > 0) r.CZK = eurczk;
     return r;
   }, [dashData?.snapshot?.fx]);
@@ -73,7 +92,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
 
     const fromRate = rates[from];
     const toRate = rates[to];
-    if (!fromRate || !toRate) return amount;
+    if (!fromRate || !toRate) return null; // no FX series for this pair: never pretend it was converted
 
     // Convert: amount / (units per EUR) = EUR value; EUR value * (to units per EUR) = target value
     const inEur = amount / fromRate;
@@ -97,16 +116,34 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       return fmtLevel(amount, "yield");
     }
 
-    const converted = convert(amount, fromCurrency, currency);
-    if (converted === null) return "—";
+    // Only label a value with the display currency when it was actually converted (or already in it);
+    // otherwise show it in its native currency rather than mislabelling an unconverted number.
+    const native = (fromCurrency || "").toUpperCase();
+    const canShowInDisplay = native === currency || isConverted(fromCurrency);
+    const value = canShowInDisplay ? convert(amount, fromCurrency, currency) : amount;
+    if (value === null) return "—";
+    const unit = canShowInDisplay ? currency : native;
 
-    const formattedNum = options.compact ? fmtCompact(converted) : fmtLevel(converted, quoteType);
-    if (options.showSymbol === false) return formattedNum;
-    return `${formattedNum} ${currency}`;
+    const formattedNum = options.compact ? fmtCompact(value) : fmtLevel(value, quoteType);
+    if (options.showSymbol === false || !unit) return formattedNum;
+    return `${formattedNum} ${unit}`;
+  };
+
+  const quoteConverted = (inst: QuoteLike) => isMoneyPrice(inst) && isConverted(inst.currency);
+  const quoteUnit = (inst: QuoteLike) =>
+    inst.quote_type === "yield" ? "%" : inst.asset_class === "index" ? "pts" : quoteConverted(inst) ? currency : inst.currency;
+  const formatQuote = (value: number | null | undefined, inst: QuoteLike, options: { showSymbol?: boolean } = {}) => {
+    if (value === null || value === undefined || Number.isNaN(value)) return "—";
+    if (inst.quote_type === "yield") return fmtLevel(value, "yield");
+    if (!isMoneyPrice(inst)) {
+      const n = fmtLevel(value, "price");
+      return options.showSymbol === false ? n : `${n} ${quoteUnit(inst)}`;
+    }
+    return format(value, inst.currency, "price", { showSymbol: options.showSymbol });
   };
 
   return (
-    <CurrencyContext.Provider value={{ currency, setCurrency, rates, convert, format, isConverted }}>
+    <CurrencyContext.Provider value={{ currency, setCurrency, rates, convert, format, isConverted, formatQuote, quoteUnit, quoteConverted }}>
       {children}
     </CurrencyContext.Provider>
   );

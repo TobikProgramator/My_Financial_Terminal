@@ -4,19 +4,25 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { TimeChart, type TimeSeriesInput } from "@/components/charts/TimeChart";
 import { InstrumentPicker } from "@/components/InstrumentPicker";
-import { Button, ClassTag, Delta, EmptyState, ErrorState, Panel, Segmented, Skeleton } from "@/components/ui";
+import { Button, ClassTag, Delta, EmptyState, ErrorState, Panel, RowSource, Segmented, Select, Skeleton } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDate, fmtLevel, fmtNum, fmtPct, SERIES_COLORS } from "@/lib/format";
-import { useCompare, useInvalidatingMutation } from "@/lib/hooks";
-import type { CompareMetric } from "@/lib/types";
+import { useCompare, useInstruments, useInvalidatingMutation } from "@/lib/hooks";
+import type { CompareMetric, Comparison } from "@/lib/types";
 
-const RANGES = ["1M", "3M", "6M", "YTD", "1Y", "3Y", "5Y"] as const;
+const RANGES = ["1M", "3M", "6M", "YTD", "1Y", "3Y", "5Y", "MAX"] as const;
+type View = "rebased" | "price" | "relative" | "rolling";
+const VIEWS: { value: View; label: string }[] = [
+  { value: "rebased", label: "Rebased" }, { value: "price", label: "Price" },
+  { value: "relative", label: "Relative" }, { value: "rolling", label: "Rolling corr." },
+];
+const WINDOWS = [21, 63, 126, 252];
 const PRESETS = [
-  { label: "Stocks vs gold vs bitcoin", ids: ["SPX", "XAU", "BTC"] },
-  { label: "Global equity indices", ids: ["SPX", "SX5E", "N225", "PX"] },
-  { label: "Czech assets", ids: ["PX", "CEZ", "KOMB", "EURCZK", "CZ10Y"] },
-  { label: "AI leaders", ids: ["NVDA", "MSFT", "ASML", "NDX"] },
-  { label: "Inflation hedges", ids: ["XAU", "XAG", "BRENT", "TLT"] },
+  { label: "Stocks vs oil vs bitcoin", ids: ["SPX", "BRENT", "BTC"] },
+  { label: "Global equity indices", ids: ["SPX", "SX5E", "DAX", "N225"] },
+  { label: "Czech assets", ids: ["CEZ", "KOMB", "ERBAG", "MONET", "EURCZK"] },
+  { label: "AI leaders", ids: ["NVDA", "MSFT", "GOOGL", "NDX"] },
+  { label: "Energy & rates", ids: ["BRENT", "WTI", "NG", "TLT"] },
 ];
 const MAX = 8;
 
@@ -39,24 +45,45 @@ function useSlots(ids: string[]) {
 export function ComparePage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  // presets use only instruments that exist (have a data source); a preset left with < 2 is hidden
+  const directory = useInstruments({});
+  const presets = useMemo(() => {
+    const known = new Set((directory.data?.items ?? []).filter((i) => i.last !== null).map((i) => i.id));
+    if (!directory.data) return [];
+    return PRESETS.map((p) => ({ ...p, ids: p.ids.filter((i) => known.has(i)) })).filter((p) => p.ids.length >= 2);
+  }, [directory.data]);
   const ids = useMemo(() => (params.get("ids") ?? "").split(",").map((s) => s.trim().toUpperCase()).filter(Boolean).slice(0, MAX), [params]);
   const range = params.get("range") ?? "1Y";
+  const view = (VIEWS.some((v) => v.value === params.get("view")) ? params.get("view") : "rebased") as View;
+  const ccy = params.get("ccy") ?? "";
+  const windowDays = Number(params.get("window")) || 63;
+  const needsBench = view === "relative" || view === "rolling";
+  const bench = params.get("bench") ?? (needsBench ? ids.find((i) => i !== ids[0]) ?? ids[0] ?? "" : "");
   const colorOf = useSlots(ids);
-  const { data, error, isLoading, isFetching, refetch } = useCompare(ids, range);
+  const { data, error, isLoading, isFetching, refetch } = useCompare(ids, range, {
+    currency: ccy || undefined, benchmark: needsBench ? bench : undefined, window: view === "rolling" ? windowDays : undefined,
+  });
   const [emph, setEmph] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const save = useInvalidatingMutation((name: string) => api.saveComparison({ name, instrument_ids: ids, range }), [["comparisons"]]);
 
   // Build the URL by hand so ids stay readable and shareable (?ids=SPX,BTC rather than SPX%2CBTC).
-  const go = (next: string[], r: string) =>
-    navigate(`/compare?ids=${next.join(",")}&range=${r}`, { replace: true });
+  const go = (next: string[], r: string, extra: Record<string, string | null> = {}) => {
+    const keep = new URLSearchParams(params);
+    keep.delete("ids");
+    keep.delete("range");
+    for (const [k, v] of Object.entries(extra)) if (v === null || v === "") keep.delete(k); else keep.set(k, v);
+    const rest = keep.toString();
+    navigate(`/compare?ids=${next.join(",")}&range=${r}${rest ? `&${rest}` : ""}`, { replace: true });
+  };
+  const setParam = (k: string, v: string | null) => go(ids, range, { [k]: v });
 
   // Opening /compare with no ids at all starts from the first preset so the page is useful immediately.
   // An explicit empty selection (`ids=`) is respected, so removing every instrument still shows the empty state.
   const hasIdsParam = params.has("ids");
   useEffect(() => {
-    if (!hasIdsParam) navigate(`/compare?ids=${PRESETS[0].ids.join(",")}&range=${range}`, { replace: true });
-  }, [hasIdsParam, navigate, range]);
+    if (!hasIdsParam && presets.length) navigate(`/compare?ids=${presets[0].ids.join(",")}&range=${range}`, { replace: true });
+  }, [hasIdsParam, navigate, range, presets]);
   const setIds = (next: string[]) => go(next, range);
   const setRange = (r: string) => go(ids, r);
 
@@ -66,7 +93,16 @@ export function ComparePage() {
   const yieldSeries: TimeSeriesInput[] = useMemo(() => !data ? [] : Object.entries(data.yield_series).map(([id, vals]) => ({
     id, label: id, color: colorOf(id), points: data.dates.map((t, i) => ({ t, v: vals[i] })),
   })), [data, colorOf]);
+  const relSeries: TimeSeriesInput[] = useMemo(() => !data?.relative_series ? [] : Object.entries(data.relative_series).map(([id, vals]) => ({
+    id, label: `${id} / ${data.benchmark}`, color: colorOf(id), points: data.dates.map((t, i) => ({ t, v: vals[i] })),
+  })), [data, colorOf]);
+  const rollSeries: TimeSeriesInput[] = useMemo(() => !data?.rolling_correlation ? [] : Object.entries(data.rolling_correlation).map(([id, vals]) => ({
+    id, label: `${id} vs ${data.benchmark}`, color: colorOf(id), points: data.dates.map((t, i) => ({ t, v: vals[i] })),
+  })), [data, colorOf]);
+  const fmtCorr = useMemo(() => (v: number) => fmtNum(v, 2), []);
   const fmtIdx = useMemo(() => (v: number) => fmtNum(v, 1), []);
+  const priceIds = data ? data.metrics.filter((m) => m.quote_type === "price").map((m) => m.id) : [];
+  const unit = data?.currency ? data.currency : "native currency";
   const fmtBpAxis = useMemo(() => (v: number) => `${v > 0 ? "+" : ""}${fmtNum(v, 0)} bp`, []);
 
   return (
@@ -98,11 +134,20 @@ export function ComparePage() {
             </span>
           ))}
           {ids.length < MAX && <InstrumentPicker exclude={ids} onPick={(id) => setIds([...ids, id])} />}
-          <div className="ml-auto"><Segmented label="Period" value={range} options={RANGES} onChange={setRange} /></div>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Select aria-label="Comparison currency" value={ccy} onChange={(e) => setParam("ccy", e.target.value || null)}
+              data-tip="Convert prices with daily FX; returns then include currency moves">
+              <option value="">Native currency</option>
+              <option value="USD">In USD</option>
+              <option value="EUR">In EUR</option>
+              <option value="CZK">In CZK</option>
+            </Select>
+            <Segmented label="Period" value={range} options={RANGES} onChange={setRange} />
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-2.5 py-2 text-[12px]">
           <span className="text-muted">Presets:</span>
-          {PRESETS.map((p) => (
+          {presets.map((p) => (
             <button key={p.label} onClick={() => setIds(p.ids)}
               className="rounded-[4px] border border-line px-2 py-0.5 text-ink-2 hover:border-line-strong hover:text-ink">{p.label}</button>
           ))}
@@ -117,10 +162,37 @@ export function ComparePage() {
         <>
           <div data-tour="compare-chart" className="space-y-3">
             {priceSeries.length > 0 && (
-              <Panel title="Normalised performance (start = 100)"
-                subtitle={`${fmtDate(data.start)} – ${fmtDate(data.end)} · price return in native currency${isFetching ? " · updating…" : ""}`}>
-                <TimeChart series={priceSeries} format={fmtIdx} baseline={100} emphasis={emph} height={340}
-                  ariaLabel="Normalised performance of selected instruments" />
+              <Panel
+                title={view === "rebased" ? "Normalised performance (start = 100)" : view === "price" ? `Price levels (${unit})`
+                  : view === "relative" ? `Relative to ${data.benchmark ?? "benchmark"} (start = 100)` : `Rolling ${data.rolling_window}-day correlation with ${data.benchmark ?? "benchmark"}`}
+                subtitle={`${fmtDate(data.start)} – ${fmtDate(data.end)} · ${view === "rolling" ? "daily changes on the aligned calendar" : `prices in ${unit}`}${isFetching ? " · updating…" : ""}`}
+                actions={
+                  <>
+                    {needsBench && (
+                      <Select aria-label="Benchmark" value={bench} onChange={(e) => setParam("bench", e.target.value)}>
+                        {(view === "relative" ? priceIds : ids).map((i) => <option key={i} value={i}>vs {i}</option>)}
+                      </Select>
+                    )}
+                    {view === "rolling" && (
+                      <Select aria-label="Window" value={String(windowDays)} onChange={(e) => setParam("window", e.target.value)}>
+                        {WINDOWS.map((w) => <option key={w} value={w}>{w} days</option>)}
+                      </Select>
+                    )}
+                    <Segmented label="Chart view" value={view} options={VIEWS} onChange={(v) => setParam("view", v === "rebased" ? null : v)} />
+                  </>
+                }>
+                {view === "rebased" ? (
+                  <TimeChart series={priceSeries} format={fmtIdx} baseline={100} emphasis={emph} height={340}
+                    ariaLabel="Normalised performance of selected instruments" />
+                ) : view === "price" ? (
+                  <PriceGrid data={data} colorOf={colorOf} />
+                ) : view === "relative" ? (
+                  relSeries.length ? <TimeChart series={relSeries} format={fmtIdx} baseline={100} height={340}
+                    ariaLabel={`Performance relative to ${data.benchmark}`} />
+                    : <EmptyState title="Pick a price benchmark">Relative performance divides one price series by another; yields are not supported.</EmptyState>
+                ) : rollSeries.length ? (
+                  <TimeChart series={rollSeries} format={fmtCorr} baseline={0} height={300} ariaLabel={`Rolling correlation with ${data.benchmark}`} />
+                ) : <EmptyState title="Not enough overlapping history">Rolling correlation needs at least the window length of shared observations.</EmptyState>}
               </Panel>
             )}
             {yieldSeries.length > 0 && (
@@ -142,7 +214,7 @@ export function ComparePage() {
             )}
             <div className="grid grid-cols-1 gap-3 2xl:grid-cols-12">
               <Panel title="Risk & return" className="2xl:col-span-8" subtitle="Hover a row to highlight its line">
-                <MetricsTable metrics={data.metrics} colorOf={colorOf} onHover={setEmph} />
+                <MetricsTable metrics={data.metrics} colorOf={colorOf} onHover={setEmph} currency={data.currency ?? null} />
               </Panel>
               <Panel title="Correlation of daily moves" className="2xl:col-span-4" subtitle={data.correlation_basis}>
                 <CorrelationMatrix corr={data.correlation} colorOf={colorOf} />
@@ -155,8 +227,32 @@ export function ComparePage() {
   );
 }
 
-function MetricsTable({ metrics, colorOf, onHover }: {
-  metrics: CompareMetric[]; colorOf: (id: string) => string; onHover: (id: string | null) => void;
+const fmtPlain = (v: number) => fmtLevel(v);
+
+function PriceGrid({ data, colorOf }: { data: Comparison; colorOf: (id: string) => string }) {
+  const metrics = data.metrics.filter((m) => m.quote_type === "price" && data.absolute_series?.[m.id]);
+  if (!metrics.length) return <EmptyState title="No price series">Yields are shown in their own panel below.</EmptyState>;
+  return (
+    <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-2">
+      {metrics.map((m) => {
+        const vals = data.absolute_series![m.id];
+        const series = [{ id: m.id, label: m.id, color: colorOf(m.id), points: data.dates.map((t, i) => ({ t, v: vals[i] })) }];
+        return (
+          <div key={m.id} className="bg-panel">
+            <div className="flex items-baseline justify-between px-3 pt-2 text-[12px]">
+              <Link to={`/asset/${m.id}`} className="font-medium text-ink hover:underline">{m.id}</Link>
+              <span className="text-muted">{m.currency}{m.currency !== m.native_currency && m.native_currency ? ` (from ${m.native_currency})` : ""}</span>
+            </div>
+            <TimeChart series={series} format={fmtPlain} height={170} legend={false} ariaLabel={`${m.id} price in ${m.currency}`} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function MetricsTable({ metrics, colorOf, onHover, currency }: {
+  metrics: CompareMetric[]; colorOf: (id: string) => string; onHover: (id: string | null) => void; currency: string | null;
 }) {
   const prices = metrics.filter((m) => m.quote_type === "price");
   const yields = metrics.filter((m) => m.quote_type === "yield");
@@ -185,9 +281,10 @@ function MetricsTable({ metrics, colorOf, onHover }: {
                 <td className="px-2 py-1.5 pl-3">
                   <span className="flex items-center gap-2">
                     <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: colorOf(m.id) }} />
+                    <RowSource sourceId={m.source_id} />
                     <Link to={`/asset/${m.id}`} className="font-medium text-ink hover:underline">{m.id}</Link>
                     <ClassTag cls={m.asset_class} />
-                    <span className="text-[11px] text-muted">{m.currency}</span>
+                    <span className="text-[11px] text-muted">{m.currency}{m.native_currency && m.native_currency !== m.currency ? ` (from ${m.native_currency})` : ""}</span>
                   </span>
                   {(m.history_note || m.filled_points > 0) && (
                     <span className="block text-[11px] text-warn">
@@ -239,7 +336,7 @@ function MetricsTable({ metrics, colorOf, onHover }: {
         </table>
       )}
       <p className="px-3 py-1.5 text-[12px] text-muted">
-        Returns use closing prices in each instrument's own currency, without dividends. Yield changes and yield volatility (annualised) are in basis points; 1 bp = 0.01 percentage points.
+        Returns use closing prices {currency ? `converted to ${currency} with daily FX (so they include currency moves)` : "in each instrument's own currency"}, without dividends. Yield changes and yield volatility (annualised) are in basis points; 1 bp = 0.01 percentage points.
       </p>
     </div>
   );

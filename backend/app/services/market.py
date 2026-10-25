@@ -40,22 +40,38 @@ def sources(session: Session) -> dict[str, m.DataSource]:
 # Days a series may lag today before a non-demo source is flagged stale. Daily data allows a long
 # weekend; periodic (monthly/quarterly) statistics are measured against their release cadence.
 STALE_AFTER_DAYS = {"realtime": 1, "delayed": 2, "eod": 4, "periodic": 45}
+# Periodic statistics are dated by the *start* of the period they describe and are published weeks or
+# months later, so their age is judged against their frequency: a quarterly figure dated 1 April is
+# current until the next quarter is due (~7 months later), a monthly one for ~3 months.
+STALE_AFTER_DAYS_BY_FREQUENCY = {"M": 100, "Q": 230}
+# Sources whose publication lag is longer than their nominal cadence suggests.
+STALE_AFTER_DAYS_BY_SOURCE = {
+    "fred_markets": 12,  # EIA spot prices: weekly releases, several days behind
+    "czso_housing": 460,  # land-registry price index: a quarter is published roughly three quarters later
+}
 UPDATE_FREQUENCY = {"realtime": "Real time", "delayed": "Delayed", "eod": "End of day", "periodic": "Periodic"}
 
 
-def staleness(src: m.DataSource | None, as_of: date | None, today: date | None = None) -> dict:
+def staleness(src: m.DataSource | None, as_of: date | None, today: date | None = None,
+              frequency: str | None = None) -> dict:
     """Age of the latest observation and whether it is older than the source's cadence allows.
 
     Simulated data is never reported as stale: it is fixed by construction and labelled as simulated.
     """
     if src is None or as_of is None:
         return {"age_days": None, "stale": False}
+    if frequency == "D" and src.last_success_at is not None:
+        # Policy rates are stored as step series at the dates they changed; the last change can be months
+        # old while the rate is still current. Its age is how long ago the source last confirmed it.
+        as_of = max(as_of, src.last_success_at.date())
     age = ((today or date.today()) - as_of).days
-    limit = STALE_AFTER_DAYS.get(src.freshness, STALE_AFTER_DAYS["eod"])
+    limit = STALE_AFTER_DAYS_BY_FREQUENCY.get(frequency or "") or STALE_AFTER_DAYS_BY_SOURCE.get(src.id) or \
+        STALE_AFTER_DAYS.get(src.freshness, STALE_AFTER_DAYS["eod"])
     return {"age_days": age, "stale": (not src.is_demo) and age > limit}
 
 
-def provenance(src: m.DataSource | None, as_of: date | None, today: date | None = None) -> dict:
+def provenance(src: m.DataSource | None, as_of: date | None, today: date | None = None,
+               frequency: str | None = None) -> dict:
     if src is None:
         return {"source_id": None, "source_name": "Unknown", "is_demo": True, "kind": "unknown",
                 "freshness": None, "update_frequency": None, "as_of": as_of.isoformat() if as_of else None,
@@ -74,7 +90,7 @@ def provenance(src: m.DataSource | None, as_of: date | None, today: date | None 
         "retrieved_at": src.last_success_at.isoformat() if src.last_success_at else None,
         "last_ingested_at": src.last_success_at.isoformat() if src.last_success_at else None,
         "last_error": src.last_error,
-        **staleness(src, as_of, today),
+        **staleness(src, as_of, today, frequency),
     }
 
 
@@ -185,6 +201,12 @@ def list_instruments(session: Session, q: str | None = None, asset_class: str | 
 
     present = [r for r in rows if key(r)[0] == 0]
     missing = [r for r in rows if key(r)[0] == 1]
+    if sort.startswith("perf.") or sort in ("vol_1y", "last"):
+        # Yields move in basis points and prices in %, so their numbers are not comparable: rank prices
+        # among prices, then yields among yields, never interleaved.
+        prices = sorted((r for r in present if r["quote_type"] == "price"), key=key, reverse=(order == "desc"))
+        yields = sorted((r for r in present if r["quote_type"] != "price"), key=key, reverse=(order == "desc"))
+        return prices + yields + missing
     present.sort(key=key, reverse=(order == "desc"))
     return present + missing  # missing values always last, regardless of direction
 
@@ -298,7 +320,14 @@ def detail(session: Session, instrument_id: str) -> dict | None:
             stats["avg_volume_1m"] = _num(float(np.nanmean(vol)), 0)
         bench_id = _benchmark_for(inst)
         bench = series.get(bench_id) if bench_id else None
-        if bench is not None and qt == "price":
+        bench_src = session.get(m.DataSource, bench.source_id) if bench is not None else None
+        own_src = session.get(m.DataSource, s.source_id)
+        mixed = bench_src is not None and own_src is not None and bench_src.is_demo != own_src.is_demo
+        if mixed:
+            # a beta between a real and a simulated series measures nothing real: withhold it
+            stats["beta_withheld"] = f"{bench_id} is {'simulated' if bench_src.is_demo else 'real'} data; " \
+                                     f"this series is {'simulated' if own_src.is_demo else 'real'}"
+        if bench is not None and qt == "price" and not mixed:
             cal_dates, aligned, _ = an.align(
                 {"a": (s.dates, c, cal), "b": (bench.dates, bench.close, "weekdays")},
                 s.dates[max(0, len(s.dates) - ppy)], s.dates[-1])
@@ -360,7 +389,7 @@ def history(session: Session, instrument_id: str, range_key: str = "1Y", interva
         "change": an.change(np.asarray(c, dtype=float), i0, len(c) - 1, inst.quote_type),
         "high": _num(float(np.nanmax(window))),
         "low": _num(float(np.nanmin(window))),
-        "truncated": s.dates[0] > start,
+        "truncated": (s.dates[0] - start).days > an.HISTORY_SLACK_DAYS,
         "first_date": s.dates[0].isoformat(),
         "available_ranges": an.available_ranges(s.dates[0], s.dates[-1]),
         "has_ohlc": bool(np.isfinite(s.open).any()),

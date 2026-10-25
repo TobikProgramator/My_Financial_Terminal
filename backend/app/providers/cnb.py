@@ -119,3 +119,48 @@ class CNBFxProvider(Provider):
             raise ProviderError("CNB returned no usable rows")
         # Instruments already exist (catalogued by the demo provider); this adapter only supplies bars.
         return ProviderBundle(bars=bars)
+
+
+REPO_URL = "https://www.cnb.cz/en/faq/.galleries/development_of_the_cnb_2w_repo_rate.txt"
+
+CNB_RATES_SOURCE = SourceInfo(
+    id="cnb_rates",
+    name="Czech National Bank - repo rate history",
+    kind="official",
+    is_demo=False,
+    freshness="eod",
+    url="https://www.cnb.cz/en/faq/How-has-the-CNB-two-week-repo-rate-changed-over-time/",
+    license_note="Official CNB two-week repo rate, listed by the date each change took effect. Attribution required.",
+)
+
+
+def parse_repo_history(text: str) -> list[tuple[date, float]]:
+    """``VALID_FROM|CNB_REPO_RATE_IN_%`` rows such as ``20260924|3.25`` (the file starts with a BOM)."""
+    rows = []
+    for line in text.lstrip("\ufeff").splitlines():
+        parts = line.strip().split("|")
+        if len(parts) != 2 or not parts[0].isdigit():
+            continue
+        rows.append((datetime.strptime(parts[0], "%Y%m%d").date(), float(parts[1].replace(",", "."))))
+    if not rows:
+        raise ProviderError("CNB repo history: no rows")
+    return sorted(rows)
+
+
+class CNBRatesProvider(Provider):
+    source = CNB_RATES_SOURCE
+    covers_indicators = ("CNB_REPO",)
+
+    def __init__(self, timeout: float = 10.0, client: httpx.Client | None = None):
+        self.client = client or httpx.Client(timeout=timeout, headers={"User-Agent": "fi-platform/0.1"})
+
+    def fetch(self) -> ProviderBundle:
+        try:
+            resp = self.client.get(REPO_URL)
+            resp.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"CNB repo history request failed: {exc}") from exc
+        from app.providers.base import ObservationRecord
+
+        obs = [ObservationRecord("CNB_REPO", d, v, released_at=d) for d, v in parse_repo_history(resp.text)]
+        return ProviderBundle(observations=obs)

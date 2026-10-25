@@ -6,7 +6,7 @@ import { Sparkline } from "@/components/charts/Sparkline";
 import { InstrumentPicker } from "@/components/InstrumentPicker";
 import { Button, ClassTag, Delta, EmptyState, ErrorState, LoadingRows, Modal, Panel, RowSource } from "@/components/ui";
 import { api } from "@/lib/api";
-import { fmtLevel, fmtPct } from "@/lib/format";
+import { fmtPct } from "@/lib/format";
 import { useInvalidatingMutation, useWatchlists } from "@/lib/hooks";
 import { useCurrency } from "@/features/currency/CurrencyContext";
 
@@ -14,7 +14,7 @@ const KEYS = [["watchlists"], ["dashboard"]];
 
 export function WatchlistsPage() {
   const { data, error, isLoading, refetch } = useWatchlists();
-  const { format, currency } = useCurrency();
+  const { formatQuote, currency } = useCurrency();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const lists = data?.items ?? [];
@@ -108,7 +108,7 @@ export function WatchlistsPage() {
                       <tr>
                         <th scope="col" className="px-3 py-1.5 text-left font-medium">Instrument</th>
                         <th scope="col" className="px-2 py-1.5 text-left font-medium">Class</th>
-                        <th scope="col" className="px-2 py-1.5 text-right font-medium">Last ({currency})</th>
+                        <th scope="col" className="px-2 py-1.5 text-right font-medium" data-tip={`Money prices in ${currency} where an FX rate exists; index points, FX rates and yields as quoted`}>Last</th>
                         {(["1D", "1W", "1M", "YTD", "1Y"] as const).map((p) => <th key={p} scope="col" className="px-2 py-1.5 text-right font-medium">{p}</th>)}
                         <th scope="col" className="px-2 py-1.5 text-right font-medium">Vol 1Y</th>
                         <th scope="col" className="px-2 py-1.5 text-right font-medium">3M</th>
@@ -126,7 +126,7 @@ export function WatchlistsPage() {
                           </td>
                           <td className="px-2"><ClassTag cls={r.asset_class} /></td>
                           <td className="num px-2 text-right">
-                            {r.quote_type === "yield" ? fmtLevel(r.last, "yield") : format(r.last, r.currency, "price", { showSymbol: false })}
+                            {formatQuote(r.last, r)}
                           </td>
                           {(["1D", "1W", "1M", "YTD", "1Y"] as const).map((p) => (
                             <td key={p} className="px-2 text-right"><Delta value={r.perf[p]} quoteType={r.quote_type} /></td>

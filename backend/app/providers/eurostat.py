@@ -6,6 +6,8 @@ Series used (all verified against the live API):
 * ``namq_10_gdp``   - real GDP, % change on the same quarter of the previous year (``CLV_PCH_SM``),
   seasonally and calendar adjusted (``SCA``).
 * ``une_rt_m``      - unemployment rate, ILO definition, seasonally adjusted, % of labour force.
+* ``prc_hpi_q``     - house price index, all dwellings (``TOTAL``), 2015 = 100 (``I15_Q``), harmonised across
+  the EU: Czechia and its neighbours plus the EU aggregate, stored as real-estate series ``<geo>``/``hpi``.
 
 Eurostat data may be reused with acknowledgement of the source. Values are official statistics that
 are revised; each ingestion stores the latest published vintage.
@@ -23,6 +25,7 @@ from app.providers.base import (
     ObservationRecord,
     ProviderBundle,
     ProviderError,
+    ReSeriesRecord,
     SourceInfo,
 )
 
@@ -61,6 +64,10 @@ SERIES: dict[str, tuple[str, dict, IndicatorRecord]] = {
                                   "Unemployment rate, ILO definition, seasonally adjusted, % of the labour force "
                                   "(Eurostat, from the Labour Force Survey).")),
 }
+
+HPI_FILTERS = {"purchase": "TOTAL", "unit": "I15_Q"}
+# Eurostat geo code -> stored region id (Czechia stays "CZ", the national series of the real-estate page)
+HPI_GEOS = {"CZ": "CZ", "SK": "SK", "PL": "PL", "AT": "AT", "DE": "DE", "HU": "HU", "EU27_2020": "EU27"}
 
 
 def parse_period(label: str) -> date:
@@ -105,4 +112,9 @@ class EurostatProvider(HttpProvider):
             rows = parse_jsonstat(self.get(f"{API}/{dataset}", {**filters, "sinceTimePeriod": since}).json())
             indicators.append(ind)
             obs += [ObservationRecord(iid, d, round(v, 2)) for d, v in rows]
-        return ProviderBundle(indicators=indicators, observations=obs)
+        hpi = []
+        for geo, rid in HPI_GEOS.items():
+            rows = parse_jsonstat(self.get(f"{API}/prc_hpi_q", {**HPI_FILTERS, "geo": geo,
+                                                                "sinceTimePeriod": "2015-Q1"}).json())
+            hpi += [ReSeriesRecord(rid, "hpi", d, round(v, 1)) for d, v in rows]
+        return ProviderBundle(indicators=indicators, observations=obs, re_series=hpi)

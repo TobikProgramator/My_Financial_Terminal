@@ -91,6 +91,10 @@ def compare(session: Session, ids: list[str], range_key: str = "1Y", currency: s
             aligned[inst.id] = aligned[inst.id] * per_eur[currency] / per_eur[inst.currency]
             converted[inst.id] = currency
         if converted:
+            needed_ccys = {i.currency for i in insts if i.id in converted} | {currency}
+            pair_for = {"USD": ["EURUSD"], "CZK": ["EURCZK"], "GBP": ["EURUSD", "GBPUSD"], "JPY": ["EURUSD", "USDJPY"],
+                        "CHF": ["EURUSD", "USDCHF"], "EUR": []}
+            fx_used = [f for f in fx_used if any(f in pair_for.get(c, []) for c in needed_ccys)]
             srcs = {fid: series[fid].source_id for fid in fx_used if fid in series}
             fx_sources = sorted({session.get(m.DataSource, sid).name for sid in srcs.values()
                                  if session.get(m.DataSource, sid) is not None})
@@ -124,7 +128,7 @@ def compare(session: Session, ids: list[str], range_key: str = "1Y", currency: s
             "source_id": s.source_id, "source_name": src.name if src else None,
             "is_demo": bool(src.is_demo) if src else True,
         }
-        if len(valid) == 0 or valid[0] > 0:
+        if len(valid) == 0 or (calendar[valid[0]] - calendar[0]).days > an.HISTORY_SLACK_DAYS:
             row["history_note"] = ("History starts after the selected window opens; figures cover the "
                                    "available part only." if len(valid) else "No data in window.")
         if len(valid) < 2:

@@ -20,3 +20,8 @@ export const ACCOUNT_NAV = { to: "/account", label: "Account & preferences", ico
 /** The first entries appear as mobile tabs; the rest live under "More". */
 export const MOBILE_TABS = NAV.slice(0, 4);
 export const MOBILE_MORE = [...NAV.slice(4), DATA_NAV, ACCOUNT_NAV];
+
+/** Navigation without sections that have no data (Real estate without a real-estate source). */
+export function visibleNav<T extends { to: string }>(items: readonly T[], f: { real_estate: boolean }): T[] {
+  return items.filter((n) => n.to !== "/real-estate" || f.real_estate);
+}

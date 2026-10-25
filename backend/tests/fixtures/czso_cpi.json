@@ -1,0 +1,124 @@
+{
+  "version" : "2.0",
+  "class" : "dataset",
+  "href" : "https://data.csu.gov.cz/api/dotaz/v1/data/vybery/WCEN01T04",
+  "label" : "Index spotřebitelských cen (indexy, míra inflace)",
+  "source" : "DataStat – databáze ČSÚ",
+  "note" : [ "Uživatelem nastavený výběr.", "Míra inflace - Podíl průměrů bazických indexů (průměr roku 2025 = 100) za posledních 12 měsíců a předchozích 12 měsíců." ],
+  "id" : [ "Uz0", "IndicatorType", "CasMW" ],
+  "size" : [ 1, 4, 12 ],
+  "role" : {
+    "geo" : [ "Uz0" ],
+    "metric" : [ "IndicatorType" ],
+    "time" : [ "CasMW" ]
+  },
+  "dimension" : {
+    "Uz0" : {
+      "label" : "Území",
+      "category" : {
+        "index" : {
+          "CZ" : 0
+        },
+        "label" : {
+          "CZ" : "Česko"
+        }
+      }
+    },
+    "IndicatorType" : {
+      "label" : "Ukazatel",
+      "note" : [ "" ],
+      "category" : {
+        "index" : {
+          "6134J01" : 0,
+          "6134J02" : 1,
+          "6134J10" : 2,
+          "6134J04" : 3
+        },
+        "label" : {
+          "6134J01" : "Předchozí měsíc = 100",
+          "6134J02" : "Stejné období předchozího roku = 100",
+          "6134J10" : "Průměr roku 2025 = 100",
+          "6134J04" : "Míra inflace"
+        },
+        "unit" : {
+          "6134J01" : {
+            "decimals" : 1,
+            "label" : "procento",
+            "symbol" : "%"
+          },
+          "6134J02" : {
+            "decimals" : 1,
+            "symbol" : ""
+          },
+          "6134J10" : {
+            "decimals" : 1,
+            "label" : "procento",
+            "symbol" : "%"
+          },
+          "6134J04" : {
+            "decimals" : 1,
+            "label" : "procento",
+            "symbol" : "%"
+          }
+        }
+      }
+    },
+    "CasMW" : {
+      "label" : "Měsíce",
+      "category" : {
+        "index" : {
+          "2025-10" : 0,
+          "2025-11" : 1,
+          "2025-12" : 2,
+          "2026-01" : 3,
+          "2026-02" : 4,
+          "2026-03" : 5,
+          "2026-04" : 6,
+          "2026-05" : 7,
+          "2026-06" : 8,
+          "2026-07" : 9,
+          "2026-08" : 10,
+          "2026-09" : 11
+        },
+        "label" : {
+          "2025-10" : "říjen 2025",
+          "2025-11" : "listopad 2025",
+          "2025-12" : "prosinec 2025",
+          "2026-01" : "leden 2026",
+          "2026-02" : "únor 2026",
+          "2026-03" : "březen 2026",
+          "2026-04" : "duben 2026",
+          "2026-05" : "květen 2026",
+          "2026-06" : "červen 2026",
+          "2026-07" : "červenec 2026",
+          "2026-08" : "srpen 2026",
+          "2026-09" : "září 2026"
+        }
+      }
+    }
+  },
+"value":[
+100.5, 99.7, 99.7, 100.9, 99.9, 100.6, 100.5, 100.1, 99.7, 100.6, 100.3, 100.0, 102.5, 102.1, 102.1, 101.6, 101.4, 101.9, 102.5, 102.1, 101.5, 101.7, 101.9, 102.5, 100.6, 100.3, 100.0, 100.9, 100.8, 101.4, 101.9, 102.0, 101.7, 102.3, 102.6, 102.6, 102.6, 102.5, 102.5, 102.4, 102.2, 102.2, 102.2, 102.2, 102.1, 102.0, 102.0, 102.0],
+"status":{
+  },
+"extension":{
+"published":
+[1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+"publishedCode":{
+     "1" : "2026-02-13T08:00Z",
+     "2" : "2026-03-10T08:00Z",
+     "3" : "2026-04-14T07:00Z",
+     "4" : "2026-05-13T07:00Z",
+     "5" : "2026-06-10T07:00Z",
+     "6" : "2026-07-10T07:00Z",
+     "7" : "2026-08-11T07:00Z",
+     "8" : "2026-09-10T07:00Z",
+     "9" : "2026-10-13T07:00Z"
+  },
+"status":{
+    "label":{
+    }
+  }
+},
+"updated":"2026-10-13T07:00Z"
+}

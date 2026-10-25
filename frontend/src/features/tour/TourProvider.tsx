@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { KEYS, storage } from "@/lib/storage";
-import { TOUR_STEPS, type TourStep } from "./steps";
+import { TOUR_STEPS, type TourFeature, type TourStep } from "./steps";
 
 export type TourStatus = "new" | "active" | "completed" | "skipped";
 
@@ -39,7 +39,12 @@ export function loadOnboarding(): Persisted {
   return { welcomed: !!p.welcomed, status, step };
 }
 
-export function TourProvider({ children }: { children: ReactNode }) {
+export function TourProvider({ children, available }: {
+  children: ReactNode;
+  /** Which kinds of data exist; steps that need something missing are skipped. Default: everything. */
+  available?: (f: TourFeature) => boolean;
+}) {
+  const steps = useMemo(() => TOUR_STEPS.filter((s) => !s.requires || !available || available(s.requires)), [available]);
   const [state, setState] = useState<Persisted>(loadOnboarding);
   const navigate = useNavigate();
   const location = useLocation();
@@ -50,7 +55,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   }, [state]);
 
   const active = state.status === "active";
-  const step = active ? TOUR_STEPS[state.step] : null;
+  const step = active ? steps[Math.min(state.step, steps.length - 1)] : null;
 
   // Open the step's screen when the step changes (not on every location change, so users can
   // click around freely while a step is open).
@@ -66,14 +71,14 @@ export function TourProvider({ children }: { children: ReactNode }) {
   }, [active, step, state.step, location.pathname, location.search, navigate]);
 
   const goTo = useCallback((i: number) => {
-    setState((s) => ({ ...s, status: "active", welcomed: true, step: Math.max(0, Math.min(i, TOUR_STEPS.length - 1)) }));
-  }, []);
+    setState((s) => ({ ...s, status: "active", welcomed: true, step: Math.max(0, Math.min(i, steps.length - 1)) }));
+  }, [steps.length]);
   const start = useCallback((from = 0) => {
     lastNavigated.current = null;
     goTo(from);
   }, [goTo]);
-  const next = useCallback(() => setState((s) => s.step >= TOUR_STEPS.length - 1
-    ? { ...s, status: "completed", step: 0 } : { ...s, step: s.step + 1 }), []);
+  const next = useCallback(() => setState((s) => s.step >= steps.length - 1
+    ? { ...s, status: "completed", step: 0 } : { ...s, step: s.step + 1 }), [steps.length]);
   const prev = useCallback(() => setState((s) => ({ ...s, step: Math.max(0, s.step - 1) })), []);
   const skip = useCallback(() => setState((s) => ({ ...s, status: "skipped", welcomed: true, step: 0 })), []);
   const finish = useCallback(() => setState((s) => ({ ...s, status: "completed", welcomed: true, step: 0 })), []);
@@ -81,9 +86,9 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const resetOnboarding = useCallback(() => setState(DEFAULT), []);
 
   const value = useMemo<TourCtx>(() => ({
-    welcomed: state.welcomed, status: state.status, active, index: state.step, step, steps: TOUR_STEPS,
+    welcomed: state.welcomed, status: state.status, active, index: state.step, step, steps,
     start, next, prev, goTo, skip, finish, dismissWelcome, resetOnboarding,
-  }), [state, active, step, start, next, prev, goTo, skip, finish, dismissWelcome, resetOnboarding]);
+  }), [state, active, step, steps, start, next, prev, goTo, skip, finish, dismissWelcome, resetOnboarding]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

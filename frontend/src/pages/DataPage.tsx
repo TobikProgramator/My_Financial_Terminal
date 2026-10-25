@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useMeta } from "@/lib/hooks";
 import { KEYS, storage } from "@/lib/storage";
+import { ProviderBar } from "@/pages/realestate/shared";
 
 export function DataPage() {
   const { data, error, isLoading, refetch } = useMeta();
@@ -94,7 +95,9 @@ export function DataPage() {
                   <li key={c.source_id} className="py-1.5">
                     <p className="flex flex-wrap items-baseline gap-x-2">
                       <span className="font-medium text-ink">{c.name}</span>
-                      <span className={c.enabled ? "text-ink-2" : "text-muted"}>{c.enabled ? "enabled" : `disabled (${c.setting}=false)`}</span>
+                      <span className={c.enabled ? "text-ink-2" : "text-muted"}>
+                        {c.enabled ? "enabled" : c.needs_key ? `needs a free key: set ${c.setting} in backend/.env` : `disabled (${c.setting}=false)`}
+                      </span>
                       {src?.last_error && <span className="text-down">failed</span>}
                     </p>
                     <p className="text-muted">{[...c.instruments, ...c.indicators].join(" · ")}</p>
@@ -103,10 +106,12 @@ export function DataPage() {
               })}
             </ul>
             <p className="text-muted">
-              Each provider replaces the simulated series it covers only after a successful, validated fetch. If a provider
-              fails, the simulated series stays and every affected page says so. Equities, indices, fundamentals, news and
-              Czech property statistics have no keyless licensed source here: they stay simulated until a provider key is
-              configured (see docs/DATA_SOURCES.md).
+              Series appear only after a successful, validated fetch; a failed provider keeps the last good data and
+              every affected page says so. Nothing is simulated or filled in. US stocks and ETFs need a free Twelve Data
+              key (daily prices); their fundamentals then come from SEC EDGAR filings automatically. Index levels (S&amp;P 500, Dow, Nasdaq-100, Euro Stoxx 50, DAX, Nikkei 225) are
+              copyrighted by their owners and only load with ENABLE_LICENSED_INDICES=true, for personal use. Instruments without a
+              usable free source (FTSE 100, PX, gold, silver, copper, wheat, Czech 10Y yields), a release calendar and Czech regional
+              rents are not shown (see docs/DATA_SOURCES.md).
             </p>
           </div>
         </Panel>
@@ -126,15 +131,20 @@ export function DataPage() {
           )}
         </Panel>
       </div>
-      <Panel title="Demo controls">
+      <section aria-labelledby="on-demand-sources" className="space-y-1.5">
+        <h2 id="on-demand-sources" className="text-[13px] font-semibold text-ink">On-demand sources</h2>
+        <p className="text-[12px] text-muted">Queried only when you search, never on a schedule; answers are cached to save the monthly quota.</p>
+        <ProviderBar />
+      </section>
+      <Panel title="Workspace controls">
         <div className="flex flex-wrap items-center gap-3 p-3">
-          <Button onClick={() => setConfirm(true)}><RotateCcw className="size-3.5" />Reset demo &amp; restart onboarding</Button>
+          <Button onClick={() => setConfirm(true)}><RotateCcw className="size-3.5" />Reset workspace &amp; restart onboarding</Button>
           <Button variant="ghost" onClick={() => tour.start(0)}>Replay guided tour</Button>
           {done && <span role="status" className="text-[12px] text-up">Workspace reset.</span>}
           <p className="w-full text-[12px] text-muted">Reset restores the starter watchlists, comparison and note, clears dashboard layout, and shows the welcome screen again. Market data is not changed.</p>
         </div>
       </Panel>
-      <Modal open={confirm} onClose={() => setConfirm(false)} title="Reset the demo?">
+      <Modal open={confirm} onClose={() => setConfirm(false)} title="Reset the workspace?">
         <p className="text-[13px] text-ink-2">Your watchlists, saved comparisons and notes will be replaced by the starter set.</p>
         <div className="mt-4 flex justify-end gap-2">
           <Button onClick={() => setConfirm(false)}>Cancel</Button>

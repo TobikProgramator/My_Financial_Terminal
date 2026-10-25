@@ -1,10 +1,11 @@
-import { Search } from "lucide-react";
-import { useDeferredValue } from "react";
+import { Bookmark, Columns3, Search, X } from "lucide-react";
+import { useDeferredValue, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AddToWatchlist } from "@/components/AddToWatchlist";
 import { Sparkline } from "@/components/charts/Sparkline";
-import { ClassTag, Delta, ErrorState, LoadingRows, Panel, RowSource, Segmented, SortHeader } from "@/components/ui";
-import { fmtCompact, fmtLevel, fmtNum, fmtPct } from "@/lib/format";
+import { Button, CheckItem, ClassTag, Delta, EmptyState, ErrorState, fieldClass, LoadingRows, MenuLabel, Panel, Popover, RowSource, Segmented, Select, SortHeader } from "@/components/ui";
+import { KEYS, storage } from "@/lib/storage";
+import { fmtNum, fmtPct } from "@/lib/format";
 import { useInstruments } from "@/lib/hooks";
 import { useCurrency } from "@/features/currency/CurrencyContext";
 
@@ -18,10 +19,26 @@ const REGIONS = [
   { value: "CZ", label: "Czechia" }, { value: "APAC", label: "Asia-Pac" }, { value: "GLOBAL", label: "Global" },
 ];
 
+type ColId = "class" | "1D" | "1W" | "1M" | "3M" | "YTD" | "1Y" | "3Y" | "vol" | "mktcap" | "pe" | "divyld" | "spark";
+const COLUMNS: { id: ColId; label: string; group: string }[] = [
+  { id: "class", label: "Asset class", group: "Identity" },
+  { id: "1D", label: "1 day", group: "Performance" }, { id: "1W", label: "1 week", group: "Performance" },
+  { id: "1M", label: "1 month", group: "Performance" }, { id: "3M", label: "3 months", group: "Performance" },
+  { id: "YTD", label: "Year to date", group: "Performance" }, { id: "1Y", label: "1 year", group: "Performance" },
+  { id: "3Y", label: "3 years", group: "Performance" },
+  { id: "vol", label: "Volatility 1Y", group: "Risk" },
+  { id: "mktcap", label: "Market cap", group: "Valuation" }, { id: "pe", label: "P/E", group: "Valuation" },
+  { id: "divyld", label: "Dividend yield", group: "Valuation" },
+  { id: "spark", label: "3-month trend", group: "Chart" },
+];
+const DEFAULT_COLS: ColId[] = ["class", "1D", "1W", "1M", "YTD", "1Y", "vol", "mktcap", "pe", "divyld", "spark"];
+const PERF_COLS = ["1D", "1W", "1M", "3M", "YTD", "1Y", "3Y"] as const;
+interface SavedView { name: string; query: string; columns: ColId[] }
+
 export function ExplorerPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const { format, currency } = useCurrency();
+  const { format, formatQuote, currency } = useCurrency();
   const cls = params.get("class") ?? "all";
   const region = params.get("region") ?? "all";
   const sort = params.get("sort") ?? "default";
@@ -44,8 +61,21 @@ export function ExplorerPage() {
     sort, order,
   });
   const items = data?.items ?? [];
+  const [cols, setCols] = useState<ColId[]>(() => {
+    const saved = storage.get<ColId[]>(KEYS.explorerColumns, DEFAULT_COLS);
+    return Array.isArray(saved) ? saved.filter((c) => COLUMNS.some((x) => x.id === c)) : DEFAULT_COLS;
+  });
+  const saveCols = (next: ColId[]) => { setCols(next); storage.set(KEYS.explorerColumns, next); };
+  const toggleCol = (c: ColId) => saveCols(cols.includes(c) ? cols.filter((x) => x !== c) : COLUMNS.map((x) => x.id).filter((x) => x === c || cols.includes(x)));
+  const [views, setViews] = useState<SavedView[]>(() => storage.get<SavedView[]>(KEYS.explorerViews, []));
+  const [viewName, setViewName] = useState("");
+  const saveViews = (next: SavedView[]) => { setViews(next); storage.set(KEYS.explorerViews, next); };
+  const applyView = (v: SavedView) => { setParams(new URLSearchParams(v.query), { replace: true }); saveCols(v.columns); };
+  const show = (c: ColId) => cols.includes(c);
+  const filtered = cls !== "all" || region !== "all" || q !== "";
   const sh = { sort, order, onSort };
-  const showFundamentals = cls === "all" || cls === "equity";
+  // valuation metrics exist for stocks (and market cap for crypto); hide them where every row would be "—"
+  const showFundamentals = cls === "all" || cls === "equity" || cls === "crypto";
 
   return (
     <div className="space-y-3">
@@ -62,13 +92,45 @@ export function ExplorerPage() {
             <label className="relative">
               <Search aria-hidden className="pointer-events-none absolute top-1.5 left-2 size-3.5 text-muted" />
               <input value={q} onChange={(e) => set("q", e.target.value)} placeholder="Filter name, ticker, sector…"
-                aria-label="Filter instruments"
-                className="h-7 w-56 rounded-[6px] border border-line bg-bg pr-2 pl-7 text-[12px] outline-none focus:border-accent" />
+                aria-label="Filter instruments" className={`${fieldClass} w-56 pl-7`} />
             </label>
-            <select aria-label="Region" value={region} onChange={(e) => set("region", e.target.value)}
-              className="h-7 rounded-[6px] border border-line bg-bg px-1.5 text-[12px]">
+            <Select aria-label="Region" value={region} onChange={(e) => set("region", e.target.value)}>
               {REGIONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-            </select>
+            </Select>
+            <Popover label="Columns" icon={<Columns3 aria-hidden className="size-3.5" />} width="w-56">
+              {["Identity", "Performance", "Risk", "Valuation", "Chart"].map((g) => (
+                <div key={g}>
+                  <MenuLabel>{g}</MenuLabel>
+                  {COLUMNS.filter((c) => c.group === g).map((c) => (
+                    <CheckItem key={c.id} label={c.label} checked={show(c.id)} onChange={() => toggleCol(c.id)}
+                      hint={c.group === "Valuation" && !showFundamentals ? "n/a here" : undefined} />
+                  ))}
+                </div>
+              ))}
+              <button onClick={() => saveCols(DEFAULT_COLS)} className="mt-1 w-full rounded-[4px] px-1.5 py-1 text-left text-[12px] text-ink-2 hover:bg-panel-3 hover:text-ink">Reset to default</button>
+            </Popover>
+            <Popover label="Views" icon={<Bookmark aria-hidden className="size-3.5" />} width="w-64">
+              <MenuLabel>Saved filters and columns</MenuLabel>
+              {views.length === 0 && <p className="px-1.5 py-1 text-[12px] text-muted">None yet. Save the current filters below.</p>}
+              {views.map((v) => (
+                <div key={v.name} className="flex items-center gap-1 rounded-[4px] hover:bg-panel-3">
+                  <button onClick={() => applyView(v)} className="min-w-0 flex-1 truncate px-1.5 py-1 text-left text-[13px] text-ink">{v.name}</button>
+                  <button aria-label={`Delete view ${v.name}`} onClick={() => saveViews(views.filter((x) => x.name !== v.name))}
+                    className="rounded p-1 text-muted hover:text-ink"><X className="size-3" /></button>
+                </div>
+              ))}
+              <form className="mt-1.5 flex gap-1 border-t border-line pt-1.5" onSubmit={(e) => {
+                e.preventDefault();
+                const name = viewName.trim();
+                if (!name) return;
+                saveViews([...views.filter((v) => v.name !== name), { name, query: params.toString(), columns: cols }]);
+                setViewName("");
+              }}>
+                <input value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder="Name this view" maxLength={40}
+                  aria-label="View name" className={`${fieldClass} min-w-0 flex-1`} />
+                <Button type="submit" disabled={!viewName.trim()}>Save</Button>
+              </form>
+            </Popover>
           </div>
         }
       >
@@ -81,18 +143,16 @@ export function ExplorerPage() {
               <thead className="border-b border-line">
                 <tr>
                   <SortHeader label="Instrument" k="name" align="left" {...sh} />
-                  <th scope="col" className="px-2 py-1.5 text-left text-[11px] font-medium tracking-wider text-muted uppercase">Class</th>
-                  <SortHeader label={`Last (${currency})`} k="last" {...sh} />
-                  <SortHeader label="1D" k="perf.1D" {...sh} tip="Yields: change in bp" />
-                  <SortHeader label="1W" k="perf.1W" {...sh} />
-                  <SortHeader label="1M" k="perf.1M" {...sh} />
-                  <SortHeader label="YTD" k="perf.YTD" {...sh} />
-                  <SortHeader label="1Y" k="perf.1Y" {...sh} />
-                  <SortHeader label="Vol 1Y" k="vol_1y" {...sh} tip="Annualised volatility of daily changes (yields: bp)" />
-                  {showFundamentals && <SortHeader label="Mkt cap" k="market_cap" {...sh} tip="Converted to active currency" />}
-                  {showFundamentals && <SortHeader label="P/E" k="pe_ttm" {...sh} tip="Price / trailing 12-month EPS; stocks only" />}
-                  {showFundamentals && <SortHeader label="Div yld" k="dividend_yield" {...sh} />}
-                  <th scope="col" className="px-2 py-1.5 text-right text-[11px] font-medium tracking-wider text-muted uppercase">3M</th>
+                  {show("class") && <th scope="col" className="px-2 py-1.5 text-left text-[11px] font-medium tracking-wider text-muted uppercase">Class</th>}
+                  <SortHeader label="Last" k="last" {...sh} tip={`Converted to ${currency} at the latest FX rate where an FX series exists; otherwise native currency. Sorting uses native values.`} />
+                  {PERF_COLS.filter((p) => show(p)).map((p) => (
+                    <SortHeader key={p} label={p} k={`perf.${p}`} {...sh} tip={p === "1D" ? "Yields: change in bp" : undefined} />
+                  ))}
+                  {show("vol") && <SortHeader label="Vol 1Y" k="vol_1y" {...sh} tip="Annualised volatility of daily changes (yields: bp)" />}
+                  {showFundamentals && show("mktcap") && <SortHeader label="Mkt cap" k="market_cap" {...sh} tip={`Converted to ${currency} at the latest FX rate`} />}
+                  {showFundamentals && show("pe") && <SortHeader label="P/E" k="pe_ttm" {...sh} tip="Price / trailing 12-month EPS; stocks only" />}
+                  {showFundamentals && show("divyld") && <SortHeader label="Div yld" k="dividend_yield" {...sh} />}
+                  {show("spark") && <th scope="col" className="px-2 py-1.5 text-right text-[11px] font-medium tracking-wider text-muted uppercase">3M trend</th>}
                   <th scope="col"><span className="sr-only">Watchlist</span></th>
                 </tr>
               </thead>
@@ -107,30 +167,35 @@ export function ExplorerPage() {
                         <span className="ml-2 text-[12px] text-muted">{[r.sector ?? r.exchange, r.currency].filter(Boolean).join(" · ")}</span>
                       </Link>
                     </td>
-                    <td className="px-2"><ClassTag cls={r.asset_class} /></td>
-                    <td className="num px-2 text-right text-ink">
-                      {r.quote_type === "yield" ? fmtLevel(r.last, "yield") : format(r.last, r.currency, "price", { showSymbol: false })}
+                    {show("class") && <td className="px-2"><ClassTag cls={r.asset_class} /></td>}
+                    <td className="num px-2 text-right whitespace-nowrap text-ink">
+                      {formatQuote(r.last, r)}
                     </td>
-                    {(["1D", "1W", "1M", "YTD", "1Y"] as const).map((p) => (
+                    {PERF_COLS.filter((p) => show(p)).map((p) => (
                       <td key={p} className="px-2 text-right"><Delta value={r.perf[p]} quoteType={r.quote_type} /></td>
                     ))}
-                    <td className="num px-2 text-right text-ink-2">
-                      {r.quote_type === "yield" ? (r.vol_1y !== null ? `${fmtNum(r.vol_1y, 0)} bp` : "—") : fmtPct(r.vol_1y, 1, false)}
-                    </td>
-                    {showFundamentals && (
+                    {show("vol") && (
+                      <td className="num px-2 text-right text-ink-2">
+                        {r.quote_type === "yield" ? (r.vol_1y !== null ? `${fmtNum(r.vol_1y, 0)} bp` : "—") : fmtPct(r.vol_1y, 1, false)}
+                      </td>
+                    )}
+                    {showFundamentals && show("mktcap") && (
                       <td className="num px-2 text-right text-ink-2">
                         {r.market_cap ? format(r.market_cap, r.currency, "price", { compact: true }) : "—"}
                       </td>
                     )}
-                    {showFundamentals && <td className="num px-2 text-right text-ink-2">{r.pe_ttm ? `${fmtNum(r.pe_ttm, 1)}x` : "—"}</td>}
-                    {showFundamentals && <td className="num px-2 text-right text-ink-2">{r.dividend_yield ? fmtPct(r.dividend_yield, 1, false) : "—"}</td>}
-                    <td className="px-2"><Sparkline values={r.spark} width={72} height={20} /></td>
+                    {showFundamentals && show("pe") && <td className="num px-2 text-right text-ink-2">{r.pe_ttm ? `${fmtNum(r.pe_ttm, 1)}x` : "—"}</td>}
+                    {showFundamentals && show("divyld") && <td className="num px-2 text-right text-ink-2">{r.dividend_yield ? fmtPct(r.dividend_yield, 1, false) : "—"}</td>}
+                    {show("spark") && <td className="px-2"><Sparkline values={r.spark} width={72} height={20} /></td>}
                     <td className="pr-2" onClick={(e) => e.stopPropagation()}><AddToWatchlist instrumentId={r.id} compact /></td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {items.length === 0 && <p className="p-6 text-center text-[13px] text-muted">No instruments match these filters.</p>}
+            {items.length === 0 && (
+              <EmptyState title="No instruments match these filters"
+                action={filtered ? <Button onClick={() => setParams(new URLSearchParams(), { replace: true })}>Clear filters</Button> : undefined} />
+            )}
           </div>
         )}
       </Panel>

@@ -142,6 +142,10 @@ export interface CalendarEvent {
   related_instruments: string[];
   notes: string | null;
   source_id: string;
+  /** Simulated event whose indicator now comes from a real source: its simulated values are withheld. */
+  values_withheld?: boolean;
+  /** Close-to-close move of related instruments on the release day (context, not cause). */
+  market_reaction?: { id: string; change: number | null; quote_type: QuoteType; date: string; source_id: string }[];
 }
 
 export interface Fact {
@@ -205,6 +209,10 @@ export interface Dashboard {
 
 export interface CompareMetric {
   id: string;
+  native_currency?: string;
+  source_id?: string;
+  source_name?: string | null;
+  is_demo?: boolean;
   name: string;
   asset_class: AssetClass;
   quote_type: QuoteType;
@@ -280,18 +288,21 @@ export interface Note {
   updated_at: string | null;
 }
 
+/** Latest real-estate figures for a region or for Czechia. Prices and wages are annual, the index quarterly. */
 export interface RegionMetrics {
-  period: string;
-  price_per_m2: number;
-  rent_per_m2: number;
-  avg_gross_wage: number;
-  gross_yield: number;
-  flat_price: number;
-  price_to_income: number;
-  mortgage_rate: number | null;
-  mortgage_payment?: number;
-  mortgage_payment_share?: number;
-  yield_spread?: number;
+  flat_price_m2: number | null;
+  flat_price_change_1y: number | null;
+  house_price_m2: number | null;
+  house_price_change_1y: number | null;
+  price_year: number | null;
+  flat_index: number | null;
+  flat_index_period: string | null;
+  flat_index_change_1y: number | null;
+  flat_index_change_5y: number | null;
+  wage: number | null;
+  wage_year: number | null;
+  price_to_income: number | null;
+  price_to_income_year: number | null;
 }
 
 export interface RegionRow extends RegionMetrics {
@@ -303,21 +314,143 @@ export interface RegionRow extends RegionMetrics {
   population: number | null;
   map_x: number;
   map_y: number;
-  price_change_1y: number | null;
-  price_change_5y: number | null;
-  rent_change_1y: number | null;
   spark: number[];
 }
 
+export interface PeriodValue { period: string; value: number }
+
 export interface RealEstateOverview {
-  as_of_period: string | null;
-  national: { price_per_m2: number; rent_per_m2: number; gross_yield: number; avg_gross_wage: number;
-              price_to_income: number } | null;
-  mortgage_rate: { value: number; period: string; indicator_id: string } | null;
-  assumptions: { reference_flat_m2: number; ltv: number; term_years: number; wage_basis: string };
+  national: RegionMetrics | null;
+  hpi: { value: number; period: string; change_1y: number | null; change_5y: number | null; history: PeriodValue[];
+         provenance: Provenance | null } | null;
+  assumptions: { reference_flat_m2: number; wage_basis: string };
   regions: RegionRow[];
-  provenance: Provenance;
-  metric_status: { metric: string; status: string; real_source: string }[];
+  provenance: Provenance | null;
+  hpi_comparison: { geo: string; name: string; value: number; period: string; change_1y: number | null;
+                    change_5y: number | null; history: PeriodValue[]; provenance: Provenance | null }[];
+  mortgage_rate: { value: number; period: string; name: string; description: string | null; history: PeriodValue[];
+                   provenance: Provenance } | null;
+  gaps: { metric: string; real_source: string }[];
+}
+
+/* ---- Property listings (Realitní pes, asking prices; through the backend only) ---- */
+
+export type FreshnessState = "current" | "cached" | "stale";
+
+export interface ListingFreshness {
+  state: FreshnessState;
+  retrieved_at: string;
+  age_hours: number;
+  provider: string;
+  provider_id: string;
+  warning?: { code: string; message: string };
+}
+
+export interface Listing {
+  id: string;
+  title: string | null;
+  offer_type: string | null;
+  type: string | null;
+  subtype: string | null;
+  arrangement: string | null;
+  price_total: number | null;
+  price_note: string | null;
+  living_area: number | null;
+  land_area: number | null;
+  /** CZK per m² for a sale; CZK per m² per month for a rent. */
+  price_per_m2: number | null;
+  floor: number | null;
+  floor_count: number | null;
+  city: string | null;
+  district: string | null;
+  neighborhood: string | null;
+  region: string | null;
+  street: string | null;
+  address: string | null;
+  postal_code: string | null;
+  lat: number | null;
+  lng: number | null;
+  property_state: string | null;
+  ownership: string | null;
+  building_type: string | null;
+  equipment: string | null;
+  energy_class: string | null;
+  heating_source: string | null;
+  features: string[];
+  first_seen_at: string;
+  last_changed_at: string;
+  is_live: boolean;
+}
+
+export interface ListingDetail extends Listing {
+  description: string | null;
+  portal_links: { site_id: string; url: string | null; is_live: boolean; first_seen_at: string }[];
+  price_history: { site_id: string; points: { at: string; price: number }[] }[];
+}
+
+export interface Quartiles { p25: number; median: number; p75: number; min: number; max: number }
+
+export interface SampleStats {
+  listings: number;
+  with_price: number;
+  with_area: number;
+  with_price_per_m2: number;
+  price: Quartiles | null;
+  price_per_m2: Quartiles | null;
+  living_area: Quartiles | null;
+  min_sample: number;
+  scope: string;
+}
+
+export type ListingQuery = Record<string, string>;
+
+export interface ListingSearch {
+  items: Listing[];
+  pagination: { has_more: boolean; next_cursor: string | null; count: number; limit: number | null };
+  query: ListingQuery;
+  page_cursor: string | null;
+  stats: SampleStats;
+  freshness: ListingFreshness;
+}
+
+export interface ListingProviderStatus {
+  provider: string;
+  name: string;
+  configured: boolean;
+  state: "ok" | "unknown" | "not_configured" | "unauthorized" | "quota_exceeded" | "unavailable" | "malformed";
+  last_success_at: string | null;
+  last_error: string | null;
+  last_error_code: string | null;
+  last_error_at: string | null;
+  quota: { limit: number | null; remaining: number | null; resets_at: string | null; observed_at: string | null;
+           reserve: number };
+  plan: { name: string; history_months: number | null } | null;
+  checked_at: string | null;
+  requests_this_month: number;
+  cache: { search_ttl_hours: number; detail_ttl_hours: number; stale_after_hours: number };
+  tested?: boolean;
+  note?: string;
+}
+
+export interface RentalAnalysis {
+  rent: ListingSearch;
+  sale: ListingSearch;
+  estimate: { gross_yield_pct: number | null; rent_per_m2_median: number; sale_price_per_m2_median: number;
+              rent_sample: number; sale_sample: number; method: string } | null;
+  by_layout: { arrangement: string; listings: number; median_rent: number | null }[];
+  min_sample: number;
+}
+
+export interface SavedProperty {
+  id: number;
+  offer_id: string;
+  offer_type: string | null;
+  title: string | null;
+  location: string | null;
+  price_total: number | null;
+  living_area: number | null;
+  note: string;
+  saved_at: string | null;
 }
 
 export interface RegionDetail {
@@ -327,21 +460,25 @@ export interface RegionDetail {
   capital_city: string;
   nuts_code: string | null;
   population: number | null;
-  latest: RegionMetrics | null;
-  price_change_1y: number | null;
-  price_change_5y: number | null;
-  rent_change_1y: number | null;
-  history: RegionMetrics[];
-  mortgage_rate_history: { period: string; value: number }[];
-  provenance: Provenance;
+  latest: RegionMetrics;
+  flat_price_history: PeriodValue[];
+  house_price_history: PeriodValue[];
+  index_history: PeriodValue[];
+  national_index_history: PeriodValue[];
+  wage_history: PeriodValue[];
+  price_to_income_history: PeriodValue[];
+  provenance: Provenance | null;
 }
 
 export interface Meta {
   /** demo: all simulated; mixed: some series real; real: no simulated series in use. */
   mode: "demo" | "mixed" | "real";
+  demo_data?: boolean;
+  /** Sections that have data to show; the UI hides the others. */
+  features?: { real_estate: boolean; calendar_events: boolean; news: boolean };
   real_sources: string[];
   provider_errors: { source_id: string; name: string; error: string }[];
-  coverage: { source_id: string; name: string; enabled: boolean; setting: string; instruments: string[];
+  coverage: { source_id: string; name: string; enabled: boolean; setting: string; needs_key?: boolean; instruments: string[];
               indicators: string[] }[];
   as_of: string | null;
   sources: { id: string; name: string; kind: string; is_demo: boolean; freshness: string; url: string | null;

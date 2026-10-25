@@ -1,24 +1,27 @@
 import { ArrowRight, PlayCircle } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { BrandMark } from "@/app/BrandMark";
-import { DemoTag } from "@/components/ui";
+import { DemoTag, ModeTag } from "@/components/ui";
 import { useTour } from "@/features/tour/TourProvider";
 import { fmtDate } from "@/lib/format";
-import { useMeta } from "@/lib/hooks";
+import { useFeatures, useMeta } from "@/lib/hooks";
 
 const FEATURES = [
   { title: "Cross-asset overview", text: "Indices, stocks, crypto, commodities, FX and rates on one screen." },
   { title: "Comparison workspace", text: "Rebased performance, risk and correlation across asset classes." },
   { title: "Watchlists", text: "Follow instruments from any market in one table." },
   { title: "Market intelligence", text: "Facts, interpretations and generated analysis kept separate." },
-  { title: "Economic calendar", text: "Rate decisions, inflation, GDP and earnings: what's next." },
-  { title: "Czech real estate", text: "Prices, rents, yields and affordability across 14 regions." },
-];
+  { title: "Economic calendar", text: "Rate decisions, inflation, GDP and earnings: what's next.", requires: "calendar_events" },
+  { title: "Macro indicators", text: "Policy rates, inflation, growth and jobs from official statistics." },
+  { title: "Czech real estate", text: "Flat and house prices and affordability across 14 regions.", requires: "real_estate" },
+] as const;
 
 /** First-launch screen. Shown once; afterwards the tour can be replayed from the sidebar. */
 export function Welcome() {
   const tour = useTour();
   const meta = useMeta();
+  const features = useFeatures();
+  const shown = FEATURES.filter((f) => !("requires" in f) || features[f.requires]);
   const primary = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!tour.welcomed) primary.current?.focus();
@@ -42,8 +45,8 @@ export function Welcome() {
                 Learn how the financial world fits together.
               </h1>
               <p className="mt-3 max-w-prose text-[14px] leading-relaxed text-ink-2">
-                One place to understand the financial world: equities, crypto, commodities, currencies, interest rates and
-                Czech housing side by side. Every metric is explained where you meet it, and every number traces back to its source.
+                One place to understand the financial world: equities, crypto, commodities, currencies and interest rates
+                {features.real_estate ? ", plus Czech housing," : ""} side by side. Every metric is explained where you meet it, and every number traces back to its source.
               </p>
               <div className="mt-6 flex flex-wrap gap-2">
                 <button
@@ -51,7 +54,7 @@ export function Welcome() {
                   onClick={() => tour.start(0)}
                   className="inline-flex h-10 items-center gap-2 rounded-[6px] bg-accent px-4 text-[14px] font-semibold text-accent-ink hover:brightness-110"
                 >
-                  <PlayCircle className="size-4" />Start interactive demo
+                  <PlayCircle className="size-4" />Start guided tour
                 </button>
                 <button
                   onClick={tour.dismissWelcome}
@@ -62,16 +65,20 @@ export function Welcome() {
               </div>
               <p className="mt-2.5 text-[12px] text-muted">The guided tour takes about 4 minutes and uses the real screens. Skip it any time.</p>
               <div className="mt-6 flex items-start gap-2.5 border-t border-line pt-4">
-                <DemoTag className="mt-0.5 shrink-0" />
+                {features.demo ? <DemoTag className="mt-0.5 shrink-0" /> : <ModeTag className="mt-0.5 shrink-0" mode="eod" />}
                 <p className="text-[12px] leading-relaxed text-ink-2">
-                  Runs on a deterministic demonstration dataset{meta.data?.as_of ? ` (as of ${fmtDate(meta.data.as_of)})` : ""} -
-                  no API keys or accounts needed. Prices, news, macro figures and property values are simulated and
-                  labelled as such; they are not real market data.
+                  {features.demo ? (
+                    <>Runs on a deterministic demonstration dataset{meta.data?.as_of ? ` (as of ${fmtDate(meta.data.as_of)})` : ""}.
+                      Simulated values are labelled as such; they are not real market data.</>
+                  ) : (
+                    <>Uses end-of-day and official data from public sources{meta.data?.as_of ? `, latest ${fmtDate(meta.data.as_of)}` : ""}.
+                      Nothing is live or simulated; every figure names its source and retrieval time under Data &amp; sources.</>
+                  )}
                 </p>
               </div>
             </div>
             <dl className="divide-y divide-line p-6 md:p-8">
-              {FEATURES.map((f) => (
+              {shown.map((f) => (
                 <div key={f.title} className="py-2.5 first:pt-0 last:pb-0">
                   <dt className="text-[13px] font-medium text-ink">{f.title}</dt>
                   <dd className="mt-0.5 text-[12px] leading-relaxed text-muted">{f.text}</dd>

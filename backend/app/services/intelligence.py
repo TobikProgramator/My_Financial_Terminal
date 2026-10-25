@@ -168,12 +168,15 @@ def resolve_fact(session: Session, spec: dict) -> dict:
             reg = session.get(m.RealEstateRegion, spec["region"])
             if v is None or reg is None:
                 return _unavailable(spec, "real-estate metric not available")
-            label = {"gross_yield": "gross rental yield", "price_change_1y": "1-year change in asking price per m2"}
+            labels = {"price_to_income": ("price of a 70 m2 flat in years of average gross wage", "years"),
+                      "flat_index_change_1y": ("1-year change in flat prices", "pct"),
+                      "flat_price_change_1y": ("1-year change in average flat price per m2", "pct")}
+            label, unit = labels.get(spec["metric"], (spec["metric"], "pct"))
             q = date.fromisoformat(period)
-            return {"kind": kind, "status": "ok", "value": v, "unit": "pct", "region_id": reg.id,
-                    "source_id": reg.source_id,
-                    "text": f"{reg.name}: {label.get(spec['metric'], spec['metric'])} "
-                            f"{_fmt_pct(v, spec['metric'] != 'gross_yield')} (Q{(q.month - 1) // 3 + 1} {q.year})."}
+            when = f"Q{(q.month - 1) // 3 + 1} {q.year}" if spec["metric"].startswith("flat_index") else str(q.year)
+            shown = f"{v:.1f}" if unit == "years" else _fmt_pct(v, True)
+            return {"kind": kind, "status": "ok", "value": v, "unit": unit, "region_id": reg.id,
+                    "source_id": reg.source_id, "text": f"{reg.name}: {label} {shown} ({when})."}
     except (KeyError, ValueError) as exc:
         return _unavailable(spec, f"invalid fact specification ({exc})")
     return _unavailable(spec, f"unknown fact kind {kind!r}")

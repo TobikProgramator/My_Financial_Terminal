@@ -3,10 +3,10 @@
 ```
  external sources          backend (FastAPI)                                       frontend (React)
  ────────────────   ┌───────────────────────────────────────────────────────┐    ┌──────────────────┐
-  DemoProvider ───► │ providers/ ─► ingestion/ ─► persistence ─► services/ ─►│api │ lib/api.ts       │
-  CNB FX (opt.) ──► │ (adapters)    validate +     (SQLAlchemy   (analytics, │───►│ TanStack Query   │
-  future: equity,   │               provenance     + Alembic)    compare,    │    │ pages/ features/ │
-  crypto, news …    │                                            facts …)    │    │ components/      │
+  Catalog/Demo ───► │ providers/ ─► ingestion/ ─► persistence ─► services/ ─►│api │ lib/api.ts       │
+  real providers ─► │ (adapters)    validate +     (SQLAlchemy   (analytics, │───►│ TanStack Query   │
+  (CNB, ECB, FRED, │               provenance     + Alembic)    compare,    │    │ pages/ features/ │
+  PSE, SEC, …)     │                                            facts …)    │    │ components/      │
                     └───────────────────────────────────────────────────────┘    └──────────────────┘
 ```
 
@@ -17,17 +17,21 @@
 | Provider adapters | `backend/app/providers/` | Talk to one source and return **normalized records** (`ProviderBundle`). No DB access. Declare `SourceInfo` (kind, freshness, licence note, `is_demo`). Client-side rate limiting via `RateLimiter`. Raise `ProviderError` when unavailable. |
 | Ingestion | `backend/app/ingestion/pipeline.py` | Runs a provider in its own transaction, validates, persists with `source_id`, logs an `IngestionRun`. On failure it rolls back, records `last_error`, and **keeps existing data** (the demo fallback). |
 | Validation | `backend/app/ingestion/validation.py` | Rejects duplicates, future dates, non-finite values, non-positive prices, high < low, negative volume and unknown instruments, and counts the reasons. |
-| Persistence | `backend/app/models.py`, `alembic/` | Market data tables (instruments, price bars, indicators, observations, events, news, real estate) carry provenance. User state (watchlists, saved comparisons, notes) is separate and never touched by ingestion. Portable types work on SQLite and PostgreSQL. |
+| Persistence | `backend/app/models.py`, `alembic/` | Market data tables (instruments, price bars, indicators, observations, events, news, real-estate series) carry provenance. User state (watchlists, saved comparisons, notes) is separate and never touched by ingestion. Portable types work on SQLite and PostgreSQL. |
 | Services | `backend/app/services/` | Pure analytics (`analytics.py`), an in-process series cache keyed on the latest ingestion run, and domain services: market directory/detail, comparison, dashboard and anomaly detection, intelligence fact resolution, macro/calendar, real estate. |
-| API | `backend/app/api/` | Thin routers. `/api/meta` exposes mode (demo/mixed), sources and the ingestion log. |
+| API | `backend/app/api/` | Thin routers. `/api/meta` exposes mode (real/mixed/demo), features, sources and the ingestion log. |
 | Frontend | `frontend/src/` | `lib/` (typed API client, hooks, formatting, safe storage), `components/` (UI primitives, charts), `features/tour`, `features/welcome`, `pages/`. |
 
 ## Key design decisions
 
-* **The demo dataset is a provider like any other.** It goes through the same validation and persistence
-  path and is flagged `is_demo`, so demo-vs-live labelling comes from data provenance rather than UI
-  special cases. Production services never contain fake responses.
-* **Internal consistency by construction.**
+* **Real data only by default.** With `DEMO_DATA=false` (the default) start-up seeds a figure-free reference
+  catalogue (`providers/catalog.py`) for the instruments and indicators that enabled sources cover, then runs
+  the real providers; leftover simulated rows are purged (`ingestion/pipeline.py::purge_demo`). `/api/meta`
+  reports `features` (real estate, calendar events, news) so the UI hides sections with no real data.
+* **The demo dataset is a provider like any other, for tests.** With `DEMO_DATA=true` it goes through the same
+  validation and persistence path and is flagged `is_demo`, so demo-vs-real labelling comes from data
+  provenance rather than UI special cases. Production services never contain fake responses.
+* **Internal consistency by construction** (demo dataset).
   * Price paths are deterministic (fixed seeds, fixed as-of date 2026-10-23). They are built from shared
     factors with regime drifts plus a mean-reverting deviation, pinned to catalog endpoints.
   * Derived instruments are computed, not sampled: USD/CZK = EUR/CZK ÷ EUR/USD, SPY/QQQ track their
@@ -49,21 +53,39 @@
   an intelligence item or event that mentions the instrument) or `region` (same region only). Dashboard
   anomalies show how many intelligence items mention the instrument, never a cause for the move.
 * **Graceful degradation.** API unreachable → clear error with retry. Missing tour target → the tour card
-  stays usable. Bad `localStorage` → defaults. Provider failure → demo data kept and the error logged.
+  stays usable. Bad `localStorage` → defaults. Provider failure → last good data kept and the error logged.
+
+## On-demand providers (property listings)
+
+Scheduled providers (`providers/*`, run by `ingestion/pipeline.py`) store normalised series. Realitní pes is different:
+its quota is small, so it is queried only when a user asks, through `services/listings.py`:
+
+* `providers/realitnipes.py` validates queries against the documented parameters (invalid ones are never sent),
+  classifies errors, retries only transient failures (bounded, exponential backoff with jitter) and normalises records.
+* `services/listings.py` caches answers in `provider_cache` (shared, keyed by endpoint + canonical query), holds a
+  per-key lock so concurrent identical requests make one upstream call, records connection and quota in
+  `provider_status` from response headers, refuses uncached requests at the quota reserve, and serves the last
+  cached answer labelled CACHED/STALE when the provider fails.
+* Listing data never enters `re_series`: asking prices stay separate from official transaction statistics.
+* `saved_properties` holds user bookmarks with the same ownership rules as watchlists.
 
 ## Adding a provider
 
 1. Create `backend/app/providers/<name>.py` implementing `Provider.fetch() -> ProviderBundle` with a
    `SourceInfo` (`is_demo=False`, correct `kind`/`freshness`/`license_note`).
 2. Keep secrets in `backend/.env` (read through `app/config.py`), never in the frontend.
-3. Register it in `ingestion/pipeline.py::seed()` behind a setting (see `ENABLE_CNB_FX`).
-4. Add parser tests with recorded fixtures (see `tests/test_validation_and_providers.py`).
+   Subclass `HttpProvider` for rate limiting and error mapping, and declare `covers_instruments` /
+   `covers_indicators` so the UI can say when the source failed, and so the purge keeps the instruments it covers.
+3. Register it in `ingestion/pipeline.py::real_providers()` behind a setting, and in
+   `services/coverage.py::PROVIDER_CLASSES`.
+4. Add parser tests against responses recorded from the live API (see `tests/test_real_providers.py` and
+   `tests/fixtures/`). The test suite never calls the network.
 
 A provider that supplies bars for an existing instrument **replaces** that instrument's series and
 provenance, so one series never mixes sources.
 
 ## Not yet built (deliberately)
 
-Authentication/multi-user, scheduled ingestion (currently CLI/start-up), real-time streaming, portfolio
-accounting, alerts, LLM-generated analysis, and live adapters beyond CNB FX. See the Workspace roadmap
-panel and `DATA_SOURCES.md`.
+Scheduled ingestion beyond the start-up/background refresh, real-time streaming, portfolio accounting,
+alerts, LLM-generated analysis, and keyed providers (equities, fundamentals, news, FRED, CNB ARAD). See the
+Workspace roadmap panel and `DATA_SOURCES.md`.

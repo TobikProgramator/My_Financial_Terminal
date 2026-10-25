@@ -122,12 +122,11 @@ class RegionRecord:
 
 
 @dataclass
-class RealEstateObsRecord:
-    region_id: str
+class ReSeriesRecord:
+    region_id: str  # region id, or "CZ" for national figures
+    metric: str  # see models.ReSeries
     period: date
-    price_per_m2: float
-    rent_per_m2: float
-    avg_gross_wage: float
+    value: float
 
 
 @dataclass
@@ -141,7 +140,18 @@ class ProviderBundle:
     events: list[EventRecord] = field(default_factory=list)
     news: list[NewsRecord] = field(default_factory=list)
     regions: list[RegionRecord] = field(default_factory=list)
-    real_estate: list[RealEstateObsRecord] = field(default_factory=list)
+    re_series: list[ReSeriesRecord] = field(default_factory=list)
+    #: instrument id -> profile fields to merge (e.g. fundamentals from a real source). Keys listed in
+    #: ``profile_removals`` are deleted first, so simulated values never survive next to real ones.
+    profile_updates: dict[str, dict] = field(default_factory=dict)
+    profile_removals: dict[str, list[str]] = field(default_factory=dict)
+    #: instrument id -> description, when the real series is not exactly what the catalogue described
+    description_updates: dict[str, str] = field(default_factory=dict)
+    #: "replace": bars are the full history (default). "merge": bars extend what this same source stored
+    #: before (rolling-window or day-by-day sources); a simulated series is still replaced, never mixed.
+    bars_mode: str = "replace"
+    #: Remarks for the ingestion log, e.g. instruments a source skipped and why.
+    notes: list[str] = field(default_factory=list)
 
 
 class ProviderError(RuntimeError):
@@ -178,14 +188,30 @@ class Provider(ABC):
         """Fetch and normalize. Raise ProviderError when the source is unavailable."""
 
 
+USER_AGENT = "ts-financial-intelligence/0.2"
+SECRET_PARAMS = {"apikey", "api_key", "api_token", "access_key", "token", "key"}
+
+
+def redact(url: httpx.URL | str) -> str:
+    """URL for logs and error messages, with credentials removed: they end up in the ingestion log, which
+    the UI displays."""
+    u = httpx.URL(str(url))
+    query = "&".join(f"{k}={'***' if k.lower() in SECRET_PARAMS else v}" for k, v in u.params.multi_items())
+    return str(u.copy_with(query=None)) + (f"?{query}" if query else "")
+
+
 class HttpProvider(Provider):
     """Shared HTTP plumbing: one client, a polite client-side rate limit, and upstream errors mapped
     to ProviderError so the pipeline can keep existing data and record the failure."""
 
     min_interval_seconds = 1.0
+    #: Hosts treat User-Agents differently (FRED stalls unfamiliar ones, the US Treasury throttles library
+    #: defaults), so an adapter can override this. It always identifies the application, never a browser.
+    user_agent = USER_AGENT
 
     def __init__(self, timeout: float = 15.0, client: httpx.Client | None = None):
-        self.client = client or httpx.Client(timeout=timeout, headers={"User-Agent": "ts-financial-intelligence/0.2"})
+        self.client = client or httpx.Client(timeout=timeout, headers={"User-Agent": self.user_agent},
+                                             follow_redirects=True)
         self.limiter = RateLimiter(self.min_interval_seconds)
 
     def get(self, url: str, params: dict | None = None) -> httpx.Response:
@@ -197,5 +223,5 @@ class HttpProvider(Provider):
         if resp.status_code == 429:
             raise ProviderError(f"{self.source.name}: rate limited (HTTP 429); try again later")
         if resp.status_code >= 400:
-            raise ProviderError(f"{self.source.name}: HTTP {resp.status_code} for {resp.request.url}")
+            raise ProviderError(f"{self.source.name}: HTTP {resp.status_code} for {redact(resp.request.url)}")
         return resp

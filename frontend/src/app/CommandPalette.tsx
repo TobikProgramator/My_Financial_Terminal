@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Kbd } from "@/components/ui";
 import { useTour } from "@/features/tour/TourProvider";
 import { api } from "@/lib/api";
+import { useFeatures } from "@/lib/hooks";
 
 /** "⌘K" on Apple platforms, "Ctrl K" elsewhere. */
 export const MOD_KEY_LABEL =
@@ -33,13 +34,14 @@ const PAGES: Item[] = [
   { key: "p-wl", group: "Pages", label: "Watchlists", sub: "page", href: "/watchlists", keywords: "follow favourites" },
   { key: "p-intel", group: "Pages", label: "Market intelligence", sub: "page", href: "/intelligence", keywords: "news analysis facts" },
   { key: "p-cal", group: "Pages", label: "Economic calendar", sub: "page", href: "/calendar", keywords: "macro inflation cpi gdp rates central bank earnings" },
-  { key: "p-re", group: "Pages", label: "Czech real estate", sub: "page", href: "/real-estate", keywords: "housing property rent yield mortgage" },
+  { key: "p-re", group: "Pages", label: "Czech real estate", sub: "page", href: "/real-estate", keywords: "housing property flats houses prices affordability wages" },
   { key: "p-ws", group: "Pages", label: "Research workspace", sub: "page", href: "/workspace", keywords: "notes saved" },
 ];
 const GROUP_ORDER: Group[] = ["Learn", "Pages", "Instruments", "Indicators", "Regions", "Intelligence"];
 const matches = (i: Item, t: string) => `${i.label} ${i.keywords ?? ""}`.toLowerCase().includes(t.toLowerCase());
 
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const features = useFeatures();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -56,9 +58,10 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       group: r.type === "region" ? "Regions" : r.type === "indicator" ? "Indicators" : r.type === "news" ? "Intelligence" : "Instruments",
       label: r.label, sub: r.sub, href: r.href,
     }));
-    const local = term ? [...LEARN, ...PAGES].filter((i) => matches(i, term)) : [...LEARN, ...PAGES];
+    const pages = PAGES.filter((p) => p.href !== "/real-estate" || features.real_estate);
+    const local = term ? [...LEARN, ...pages].filter((i) => matches(i, term)) : [...LEARN, ...pages];
     return [...local, ...remote].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
-  }, [term, data]);
+  }, [term, data, features.real_estate]);
 
   useEffect(() => {
     if (!open) return;

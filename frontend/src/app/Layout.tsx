@@ -7,10 +7,10 @@ import { useTour } from "@/features/tour/TourProvider";
 import { TourOverlay } from "@/features/tour/TourOverlay";
 import { Welcome } from "@/features/welcome/Welcome";
 import { fmtDate, fmtLevel } from "@/lib/format";
-import { useDashboard, useMeta } from "@/lib/hooks";
+import { useDashboard, useFeatures, useMeta } from "@/lib/hooks";
 import { BrandMark } from "./BrandMark";
 import { CommandPalette, MOD_KEY_LABEL } from "./CommandPalette";
-import { DATA_NAV, MOBILE_MORE, MOBILE_TABS, NAV } from "./nav";
+import { DATA_NAV, MOBILE_MORE, MOBILE_TABS, NAV, visibleNav } from "./nav";
 import { GoogleIcon } from "@/features/auth/GoogleIcon";
 import { LoginModal } from "@/features/auth/LoginModal";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -21,6 +21,7 @@ const isTypingTarget = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 export function Layout() {
+  const features = useFeatures();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const tour = useTour();
@@ -68,15 +69,12 @@ export function Layout() {
         Skip to content
       </a>
       <aside className="sticky top-0 hidden h-screen w-[208px] shrink-0 flex-col border-r border-line bg-sidebar md:flex">
-        <Link to="/" className="flex h-12 items-center gap-2.5 border-b border-line px-4">
-          <BrandMark className="size-6 text-ink" />
-          <span className="leading-tight">
-            <span className="block text-[14px] font-semibold tracking-tight">TS Financial</span>
-            <span className="block text-[11px] tracking-[0.18em] text-muted uppercase">Intelligence</span>
-          </span>
+        <Link to="/" aria-label="TS Financial Intelligence, home" title="TS Financial Intelligence"
+          className="flex h-12 items-center justify-center border-b border-line px-4">
+          <BrandMark className="size-10 text-ink" />
         </Link>
         <nav aria-label="Primary" className="flex-1 space-y-px overflow-y-auto p-2">
-          {NAV.map((n) => (
+          {visibleNav(NAV, features).map((n) => (
             <NavLink
               key={n.to}
               to={n.to}
@@ -248,7 +246,7 @@ export function Layout() {
           <Outlet />
         </main>
         <footer className="border-t border-line px-4 py-2 pb-24 text-[12px] text-muted md:pb-2">
-          {demo ? "Demonstration build" : "Real end-of-day data where labelled; other series simulated"}, not investment advice. Dates and times in UTC. Charts by{" "}
+          {demo ? "Demonstration build" : mode === "mixed" ? "Real end-of-day data where labelled; other series simulated" : "End-of-day and official data, nothing real time"}, not investment advice. Dates and times in UTC. Charts by{" "}
           <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer" className="text-ink-2 underline-offset-2 hover:underline">
             TradingView Lightweight Charts™
           </a>.
@@ -287,6 +285,7 @@ function MobileTabs({
   user?: UserProfile | null;
   onLogin?: () => void;
 }) {
+  const features = useFeatures();
   const tab = "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[12px] transition-colors";
   return (
     <>
@@ -340,7 +339,7 @@ function MobileTabs({
             </div>
 
             <ul className="grid grid-cols-1">
-              {MOBILE_MORE.map((n) => (
+              {visibleNav(MOBILE_MORE, features).map((n) => (
                 <li key={n.to}>
                   <NavLink
                     to={n.to}

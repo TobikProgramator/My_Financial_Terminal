@@ -1,14 +1,18 @@
 import type { CompareOptions,
   AccountDetail, AuthConfig, AuthMeResponse, CalendarEvent, Comparison, Dashboard, History, Indicator,
-  InstrumentDetail, InstrumentSummary, Meta, NewsItem, Note, RealEstateOverview, RegionDetail, SavedComparison,
+  InstrumentDetail, InstrumentSummary, ListingDetail, ListingFreshness, ListingProviderStatus, ListingQuery, ListingSearch,
+  Meta, NewsItem, Note, RealEstateOverview, RegionDetail, RentalAnalysis, SavedComparison, SavedProperty,
   SearchResult, UserDataExport, UserPreferences, UserProfile, Watchlist,
 } from "./types";
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** Machine-readable reason when the API sends one (e.g. "quota_exceeded", "invalid_query"). */
+  code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -33,10 +37,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const detail = (body as { detail?: unknown } | null)?.detail;
+    const structured = detail && typeof detail === "object" && "message" in detail
+      ? detail as { message: string; code?: string } : null;
     const msg = typeof detail === "string" ? detail
+      : structured ? structured.message
       : res.status >= 500 && !body ? "The API server is not reachable. Start the backend (see README) and retry."
       : `Request failed (${res.status})`;
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, msg, structured?.code);
   }
   return body as T;
 }
@@ -74,6 +81,19 @@ export const api = {
   },
   realEstate: () => request<RealEstateOverview>("/real-estate/overview"),
   region: (id: string) => request<RegionDetail>(`/real-estate/regions/${id}`),
+  listings: (q: ListingQuery, refresh = false) =>
+    request<ListingSearch>(`/real-estate/listings?${new URLSearchParams({ ...q, ...(refresh ? { refresh: "true" } : {}) })}`),
+  recentListings: () => request<{ items: ListingSearch[] }>("/real-estate/listings/recent"),
+  listing: (id: string, refresh = false) => request<{ offer: ListingDetail; freshness: ListingFreshness }>(
+    `/real-estate/listings/${encodeURIComponent(id)}${refresh ? "?refresh=true" : ""}`),
+  rentalAnalysis: (q: ListingQuery, refresh = false) =>
+    request<RentalAnalysis>(`/real-estate/rental-analysis?${new URLSearchParams({ ...q, ...(refresh ? { refresh: "true" } : {}) })}`),
+  listingProvider: () => request<ListingProviderStatus>("/real-estate/provider"),
+  testListingProvider: () => request<ListingProviderStatus>("/real-estate/provider/test", { method: "POST" }),
+  savedProperties: () => request<{ items: SavedProperty[] }>("/real-estate/saved"),
+  saveProperty: (b: Omit<SavedProperty, "id" | "saved_at" | "note"> & { note?: string }) =>
+    request<SavedProperty>("/real-estate/saved", { method: "POST", body: json(b) }),
+  deleteSavedProperty: (id: number) => request<void>(`/real-estate/saved/${id}`, { method: "DELETE" }),
   search: (q: string) => request<{ items: SearchResult[] }>(`/search?q=${encodeURIComponent(q)}`),
 
   watchlists: () => request<{ items: Watchlist[] }>("/watchlists"),

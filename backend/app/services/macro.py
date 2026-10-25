@@ -36,7 +36,7 @@ def indicator_summary(session: Session, ind: m.Indicator, srcs: dict, history: b
         "year_ago": {"period": year_ago.period.isoformat(), "value": year_ago.value} if year_ago else None,
         "spark": [o.value for o in obs[-24:]] if ind.frequency != "D" else None,
         "provenance": provenance(srcs.get(last.source_id if last else ind.source_id),
-                                 (last.released_at or last.period) if last else None),
+                                 (last.released_at or last.period) if last else None, frequency=ind.frequency),
     }
     from app.services.coverage import real_source_status  # local import: coverage imports providers
     out["provenance"]["real_source"] = real_source_status(session, "indicator", ind.id,
@@ -98,6 +98,43 @@ def _superseded(e: m.EconomicEvent) -> bool:
     return ind_src is not None and not ind_src.is_demo
 
 
+def market_reaction(e: m.EconomicEvent) -> list[dict]:
+    """Close-to-close change of each related instrument on the release day, from stored data.
+
+    It is shown as "move on the day", never as the effect of the release. It is only computed when the
+    event and the instrument series are both simulated or both real, so a simulated release is never
+    paired with a real market move (or the reverse).
+    """
+    from sqlalchemy.orm import object_session
+
+    from app.services import analytics as an
+    from app.services.series import cache
+
+    session = object_session(e)
+    if session is None or not e.related_instruments:
+        return []
+    ev_src = session.get(m.DataSource, e.source_id)
+    series = cache.get_all(session)
+    day = e.scheduled_at.date()
+    out = []
+    for iid in e.related_instruments:
+        s = series.get(iid)
+        inst = session.get(m.Instrument, iid)
+        if s is None or inst is None:
+            continue
+        s_src = session.get(m.DataSource, s.source_id)
+        if ev_src is None or s_src is None or ev_src.is_demo != s_src.is_demo:
+            continue
+        i1 = an.index_at_or_before(s.dates, day)
+        if i1 is None or i1 == 0 or s.dates[i1] != day:  # no observation on the release day
+            continue
+        chg = an.change(s.close, i1 - 1, i1, inst.quote_type)
+        if chg is not None:
+            out.append({"id": iid, "change": chg, "quote_type": inst.quote_type, "date": day.isoformat(),
+                        "source_id": s.source_id})
+    return out
+
+
 def event_dict(e: m.EconomicEvent, as_of: date | None) -> dict:
     released = e.actual is not None or (as_of is not None and e.scheduled_at.date() <= as_of)
     superseded = _superseded(e)
@@ -110,6 +147,7 @@ def event_dict(e: m.EconomicEvent, as_of: date | None) -> dict:
         "kind": e.kind, "importance": e.importance, "indicator_id": e.indicator_id, "unit": e.unit,
         "previous": previous, "consensus": consensus, "actual": actual, "surprise": surprise,
         "values_withheld": superseded,
+        "market_reaction": market_reaction(e) if released else [],
         "status": "released" if released else "upcoming",
         "related_instruments": e.related_instruments or [], "notes": e.notes, "source_id": e.source_id,
     }

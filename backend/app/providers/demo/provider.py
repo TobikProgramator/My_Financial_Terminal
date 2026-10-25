@@ -45,5 +45,5 @@ class DemoProvider(Provider):
             events=calendar.events(obs),
             news=news.items(),
             regions=realestate.regions(),
-            real_estate=realestate.observations(),
+            re_series=realestate.series(),
         )

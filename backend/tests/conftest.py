@@ -9,8 +9,13 @@ import pytest
 _tmp = Path(tempfile.mkdtemp()) / "test.db"
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", f"sqlite:///{_tmp}")
 # The suite never touches the network: real providers are exercised with recorded fixtures.
-for flag in ("ENABLE_CNB_FX", "ENABLE_ECB", "ENABLE_TREASURY", "ENABLE_COINGECKO", "ENABLE_EUROSTAT"):
+for flag in ("ENABLE_CNB_FX", "ENABLE_ECB", "ENABLE_TREASURY", "ENABLE_COINGECKO", "ENABLE_EUROSTAT", "ENABLE_FRED",
+             "ENABLE_LICENSED_INDICES", "ENABLE_CNB_RATES", "ENABLE_BUNDESBANK", "ENABLE_CZSO", "ENABLE_PRESS",
+             "ENABLE_PSE", "ENABLE_SEC"):
     os.environ[flag] = "false"
+os.environ["DEMO_DATA"] = "true"  # deterministic offline dataset for the suite; the app itself runs real-only
+os.environ["ALPHA_VANTAGE_API_KEY"] = ""
+os.environ["TWELVE_DATA_API_KEY"] = ""
 
 
 @pytest.fixture(scope="session")

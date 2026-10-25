@@ -1,15 +1,15 @@
 import clsx from "clsx";
 import { PlayCircle, Settings2, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { TimeChart, type TimeSeriesInput } from "@/components/charts/TimeChart";
 import { fmtEventValue, HEAT_SCALE, heatStyle, ImportanceDots } from "@/components/MarketBits";
-import { Button, Delta, DemoTag, ErrorState, LoadingRows, Panel, RowSource, Segmented } from "@/components/ui";
+import { CheckItem, Delta, ErrorState, LoadingRows, MenuLabel, Panel, Popover, RowSource, Segmented, Select } from "@/components/ui";
 import { COMPARE_DEMO } from "@/features/tour/steps";
 import { useTour } from "@/features/tour/TourProvider";
 import { ASSET_CLASS_LABEL, fmtChange, fmtDate, fmtDateTime, fmtLevel, fmtNum, fmtPeriod, SERIES_COLORS } from "@/lib/format";
-import { useCompare, useDashboard, useWatchlists } from "@/lib/hooks";
+import { useCompare, useDashboard, useInstruments, useWatchlists } from "@/lib/hooks";
 import { KEYS, storage } from "@/lib/storage";
 import type { Anomaly, Indicator, InstrumentSummary } from "@/lib/types";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -35,6 +35,24 @@ const PANELS = [
 ] as const;
 type PanelId = (typeof PANELS)[number]["id"];
 
+/** Purpose-built arrangements of the same panels. "Dashboard" honours the user's Customize choices. */
+const VIEWS = [
+  { value: "dashboard", label: "Dashboard" },
+  { value: "cross", label: "Cross-asset" },
+  { value: "movers", label: "Movers" },
+  { value: "macro", label: "Macro" },
+  { value: "briefing", label: "Briefing" },
+  { value: "watchlist", label: "Watchlist" },
+] as const;
+type ViewId = (typeof VIEWS)[number]["value"];
+const VIEW_PANELS: Record<Exclude<ViewId, "dashboard">, PanelId[]> = {
+  cross: ["chart", "cross", "snapshot"],
+  movers: ["anomalies"],
+  macro: ["macro"],
+  briefing: ["anomalies", "news", "macro"],
+  watchlist: ["watchlist", "anomalies"],
+};
+
 export function DashboardPage() {
   const { data, error, isLoading, refetch } = useDashboard();
   const tour = useTour();
@@ -52,27 +70,22 @@ export function DashboardPage() {
     }
   }, [preferences?.dashboard_layout]);
 
-  const [customizing, setCustomizing] = useState(false);
-  const customizeRef = useRef<HTMLDivElement>(null);
   const [startHereDone, setStartHereDone] = useState(() => storage.get<boolean>(KEYS.startHere, false));
   const dismissStartHere = () => {
     setStartHereDone(true);
     storage.set(KEYS.startHere, true);
   };
-  useEffect(() => {
-    if (!customizing) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setCustomizing(false);
-    const onDown = (e: MouseEvent) => {
-      if (!customizeRef.current?.contains(e.target as Node)) setCustomizing(false);
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("mousedown", onDown);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("mousedown", onDown);
-    };
-  }, [customizing]);
-  const show = (id: PanelId) => tour.active || !hidden.includes(id);
+  const [params, setParams] = useSearchParams();
+  const urlView = params.get("view");
+  const view: ViewId = tour.active ? "dashboard"
+    : (VIEWS.some((v) => v.value === urlView) ? urlView : storage.get<string>(KEYS.overviewView, "dashboard")) as ViewId;
+  const setView = (v: ViewId) => {
+    storage.set(KEYS.overviewView, v);
+    const n = new URLSearchParams(params);
+    if (v === "dashboard") n.delete("view"); else n.set("view", v);
+    setParams(n, { replace: true });
+  };
+  const show = (id: PanelId) => view === "dashboard" ? tour.active || !hidden.includes(id) : VIEW_PANELS[view].includes(id);
   const toggle = (id: PanelId) => {
     const next = hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id];
     setHidden(next);
@@ -91,31 +104,26 @@ export function DashboardPage() {
             {data ? <>Close of {fmtDate(data.as_of)} · {data.breadth.up} instruments up, {data.breadth.down} down</> : "Loading…"}
           </p>
         </div>
-        <div className="relative" ref={customizeRef}>
-          <Button onClick={() => setCustomizing((c) => !c)} aria-expanded={customizing}>
-            <Settings2 className="size-3.5" />Customize
-          </Button>
-          {customizing && (
-            <div className="absolute right-0 z-40 mt-1 w-56 border border-line-strong bg-panel-2 p-2 shadow-xl">
-              <p className="px-1 pb-1 text-[11px] tracking-wider text-muted uppercase">Show panels</p>
-              {PANELS.map((p) => (
-                <label key={p.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-[13px] hover:bg-panel-3">
-                  <input type="checkbox" className="accent-[var(--color-accent)]" checked={!hidden.includes(p.id)}
-                    onChange={() => toggle(p.id)} />
-                  {p.label}
-                </label>
-              ))}
-            </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented label="Overview view" value={view} options={[...VIEWS]} onChange={setView} />
+          {view === "dashboard" && (
+            <Popover label="Customize" icon={<Settings2 aria-hidden className="size-3.5" />}>
+              <MenuLabel>Show panels</MenuLabel>
+              {PANELS.map((p) => <CheckItem key={p.id} label={p.label} checked={!hidden.includes(p.id)} onChange={() => toggle(p.id)} />)}
+            </Popover>
           )}
         </div>
       </div>
 
-      {!startHereDone && !tour.active && (
+      {view === "movers" && <Movers />}
+      {view === "watchlist" && <WatchlistMini expanded />}
+
+      {!startHereDone && !tour.active && view === "dashboard" && (
         <section aria-label="Start here" className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[8px] border border-line bg-panel px-4 py-3">
           <h2 className="text-[14px] font-semibold text-ink">New here? Three ways in</h2>
           <ul className="flex basis-full flex-col gap-y-2 text-[13px] sm:flex-1 sm:basis-0 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-1">
             <li><Link to="/asset/NVDA" className="text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">Open a stock&apos;s research page</Link></li>
-            <li><Link to={COMPARE_DEMO} className="text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">Compare stocks, bitcoin and gold</Link></li>
+            <li><Link to={COMPARE_DEMO} className="text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">Compare stocks, bitcoin and oil</Link></li>
             <li>
               <button onClick={() => tour.start()} className="inline-flex items-center gap-1.5 text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">
                 <PlayCircle aria-hidden className="size-3.5 text-accent" />Take the 4-minute tour
@@ -129,8 +137,8 @@ export function DashboardPage() {
       )}
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
-        {show("chart") && <MarketChart className="xl:col-span-8" />}
-        {show("watchlist") && <WatchlistMini className="xl:col-span-4" />}
+        {show("chart") && <MarketChart className={view === "dashboard" ? "xl:col-span-8" : "xl:col-span-12"} />}
+        {show("watchlist") && view !== "watchlist" && <WatchlistMini className="xl:col-span-4" />}
       </div>
 
       {show("snapshot") && (
@@ -145,13 +153,13 @@ export function DashboardPage() {
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
         {show("cross") && (
-          <Panel title="Cross-asset performance" tour="dash-cross-asset" className="xl:col-span-8"
+          <Panel title="Cross-asset performance" tour="dash-cross-asset" className={show("anomalies") ? "xl:col-span-8" : "xl:col-span-12"}
             subtitle="Price return by period; yields in basis points">
             {isLoading || !data ? <LoadingRows /> : <CrossAssetTable rows={data.cross_asset} />}
           </Panel>
         )}
         {show("anomalies") && (
-          <Panel title="Unusual movements" tour="dash-anomalies" className="xl:col-span-4">
+          <Panel title="Unusual movements" tour="dash-anomalies" className={show("cross") ? "xl:col-span-4" : "xl:col-span-12"}>
             {isLoading || !data ? <LoadingRows /> : <AnomalyList items={data.anomalies} />}
           </Panel>
         )}
@@ -159,13 +167,13 @@ export function DashboardPage() {
 
       {show("macro") && (
         <div data-tour="dash-macro" className="grid grid-cols-1 items-stretch gap-3 xl:grid-cols-12">
-          <Panel title="Economic indicators" className="xl:col-span-7"
+          <Panel title="Economic indicators" className={data && data.events.length === 0 ? "xl:col-span-12" : "xl:col-span-7"}
             actions={<Link to="/calendar" className="text-[12px] text-ink-2 hover:text-ink">All indicators →</Link>}>
             {isLoading || !data ? <LoadingRows /> : (
               <IndicatorTable rows={data.indicators} />
             )}
           </Panel>
-          <Panel title="Upcoming events" className="xl:col-span-5"
+          {(!data || data.events.length > 0) && <Panel title="Upcoming events" className="xl:col-span-5"
             actions={<Link to="/calendar" className="text-[12px] text-ink-2 hover:text-ink">Calendar →</Link>}>
             {isLoading || !data ? <LoadingRows /> : (
               <ul className="divide-y divide-line">
@@ -184,22 +192,22 @@ export function DashboardPage() {
                 ))}
               </ul>
             )}
-          </Panel>
+          </Panel>}
         </div>
       )}
 
-      {show("news") && (
+      {show("news") && (!data || data.news.length > 0) && (
         <Panel title="Market intelligence"
-          actions={<><DemoTag /><Link to="/intelligence" className="text-[12px] text-ink-2 hover:text-ink">All items →</Link></>}>
+          actions={<Link to="/intelligence" className="text-[12px] text-ink-2 hover:text-ink">All items →</Link>}>
           {isLoading || !data ? <LoadingRows /> : (
             <ul className="divide-y divide-line">
               {data.news.map((n) => (
                 <li key={n.id}>
                   <Link to={`/intelligence?item=${n.id}`} className="block px-3 py-2 hover:bg-panel-2">
-                    <p className="text-[13px] font-medium text-ink">{n.headline}</p>
-                    <p className="mt-0.5 line-clamp-1 text-[12px] text-ink-2">{n.summary}</p>
+                    <p className="text-[13px] font-medium text-ink"><RowSource sourceId={n.provenance.source_id} className="mr-1.5" />{n.headline}</p>
+                    {n.summary && <p className="mt-0.5 line-clamp-1 text-[12px] text-ink-2">{n.summary}</p>}
                     <p className="mt-0.5 text-[12px] text-muted">
-                      <span className="capitalize">{n.category.replace("_", " ")}</span> · <span className="num">{fmtDateTime(n.published_at)}</span>
+                      <span className="capitalize">{n.provenance.is_demo ? n.category.replace("_", " ") : n.source_label}</span> · <span className="num">{fmtDateTime(n.published_at)}</span>
                     </p>
                   </Link>
                 </li>
@@ -241,7 +249,7 @@ function MarketChart({ className }: { className?: string }) {
 
 function SnapshotGroup({ label, rows }: { label: string; rows: InstrumentSummary[] }) {
   const navigate = useNavigate();
-  const { format, isConverted } = useCurrency();
+  const { formatQuote, quoteConverted, quoteUnit } = useCurrency();
   return (
     <div className="bg-panel">
       <h3 className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">{label}</h3>
@@ -257,10 +265,10 @@ function SnapshotGroup({ label, rows }: { label: string; rows: InstrumentSummary
                 </Link>
               </td>
               <td
-                className="num px-2 py-1 text-right text-ink"
-                title={isConverted(r.currency) ? `${fmtLevel(r.last)} ${r.currency} native` : undefined}
+                className="num px-2 py-1 text-right whitespace-nowrap text-ink"
+                title={quoteConverted(r) ? `${fmtLevel(r.last)} ${r.currency} native` : undefined}
               >
-                {r.quote_type === "yield" ? fmtLevel(r.last, "yield") : format(r.last, r.currency, "price", { showSymbol: false })}
+                {formatQuote(r.last, r, { showSymbol: false })}<span className="ml-1 text-[11px] text-muted">{quoteUnit(r)}</span>
               </td>
               <td className="w-[70px] px-2 py-1 text-right"><Delta value={r.perf["1D"]} quoteType={r.quote_type} /></td>
               <td className="w-[64px] py-1 pr-3"><Sparkline values={r.spark} width={56} height={18} /></td>
@@ -374,21 +382,61 @@ function AnomalyList({ items }: { items: Anomaly[] }) {
   );
 }
 
-function WatchlistMini({ className }: { className?: string }) {
+const MOVER_PERIODS = ["1D", "1W", "1M", "YTD"] as const;
+
+/** Biggest gainers and losers, ranked within prices (%) and within yields (bp) separately. */
+function Movers() {
+  const [period, setPeriod] = useState<(typeof MOVER_PERIODS)[number]>("1D");
+  const desc = useInstruments({ sort: `perf.${period}`, order: "desc" });
+  const asc = useInstruments({ sort: `perf.${period}`, order: "asc" });
+  const pick = (rows: InstrumentSummary[] | undefined, qt: "price" | "yield", sign: 1 | -1) =>
+    (rows ?? []).filter((r) => r.quote_type === qt && r.perf[period] != null && Math.sign(r.perf[period]!) === sign).slice(0, qt === "price" ? 6 : 3);
+  const list = (title: string, rows: InstrumentSummary[]) => (
+    <div className="bg-panel">
+      <h3 className="px-3 pt-2 pb-1 text-[12px] font-semibold text-ink">{title}</h3>
+      {rows.length === 0 ? <p className="px-3 pb-3 text-[12px] text-muted">None in this period.</p> : (
+        <table className="w-full text-[12px]"><tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className="border-t border-line/60 hover:bg-panel-2">
+              <td className="px-3 py-1"><RowSource sourceId={r.source_id} className="mr-1.5" /><Link to={`/asset/${r.id}`} className="font-medium text-ink hover:underline">{r.symbol}</Link>
+                <span className="ml-2 text-muted">{r.name}</span></td>
+              <td className="px-3 py-1 text-right"><Delta value={r.perf[period]} quoteType={r.quote_type} /></td>
+            </tr>
+          ))}
+        </tbody></table>
+      )}
+    </div>
+  );
+  const loading = desc.isLoading || asc.isLoading;
+  return (
+    <Panel title="Market movers" subtitle="Prices ranked by % return; bond yields ranked separately by bp change"
+      actions={<Segmented label="Movers period" value={period} options={MOVER_PERIODS} onChange={setPeriod} />}>
+      {desc.error || asc.error ? <ErrorState error={desc.error ?? asc.error} compact /> : loading ? <LoadingRows rows={8} /> : (
+        <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-2">
+          {list("Top gainers", pick(desc.data?.items, "price", 1))}
+          {list("Top losers", pick(asc.data?.items, "price", -1))}
+          {list("Yields up most", pick(desc.data?.items, "yield", 1))}
+          {list("Yields down most", pick(asc.data?.items, "yield", -1))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function WatchlistMini({ className, expanded = false }: { className?: string; expanded?: boolean }) {
   const { data, isLoading, error } = useWatchlists();
   const [idx, setIdx] = useState(0);
   const lists = data?.items ?? [];
   const wl = lists[Math.min(idx, Math.max(0, lists.length - 1))];
-  const { format, currency } = useCurrency();
+  const { formatQuote, quoteUnit, currency } = useCurrency();
   return (
     <Panel title="Watchlist" className={className}
       actions={
         <>
           {lists.length > 1 && (
-            <select aria-label="Choose watchlist" value={wl?.id} onChange={(e) => setIdx(lists.findIndex((l) => l.id === Number(e.target.value)))}
-              className="h-6 rounded-[4px] border border-line bg-bg px-1 text-[12px] text-ink">
+            <Select aria-label="Choose watchlist" value={wl?.id} onChange={(e) => setIdx(lists.findIndex((l) => l.id === Number(e.target.value)))}>
               {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
+            </Select>
           )}
           <Link to="/watchlists" className="text-[12px] text-ink-2 hover:text-ink">Manage →</Link>
         </>
@@ -400,17 +448,17 @@ function WatchlistMini({ className }: { className?: string }) {
           <thead>
             <tr className="border-b border-line text-[11px] tracking-wider text-muted uppercase">
               <th scope="col" className="px-3 py-1 text-left font-medium">Symbol</th>
-              <th scope="col" className="px-2 py-1 text-right font-medium">Last ({currency})</th>
+              <th scope="col" className="px-2 py-1 text-right font-medium" data-tip={`Money prices in ${currency} where an FX rate exists; index points, FX rates and yields as quoted`}>Last</th>
               <th scope="col" className="px-2 py-1 text-right font-medium">1D</th>
               <th scope="col" className="px-3 py-1 text-right font-medium">1M</th>
             </tr>
           </thead>
           <tbody>
-            {wl.items.slice(0, 8).map((r) => (
+            {(expanded ? wl.items : wl.items.slice(0, 8)).map((r) => (
               <tr key={r.id} className="border-b border-line/60 hover:bg-panel-2">
                 <td className="px-3 py-1"><RowSource sourceId={r.source_id} className="mr-1.5" /><Link to={`/asset/${r.id}`} className="font-medium text-ink hover:underline">{r.symbol}</Link></td>
                 <td className="num px-2 py-1 text-right">
-                  {r.quote_type === "yield" ? fmtLevel(r.last, "yield") : format(r.last, r.currency, "price", { showSymbol: false })}
+                  {formatQuote(r.last, r, { showSymbol: false })}<span className="ml-1 text-[11px] text-muted">{quoteUnit(r)}</span>
                 </td>
                 <td className="px-2 py-1 text-right"><Delta value={r.perf["1D"]} quoteType={r.quote_type} /></td>
                 <td className="px-3 py-1 text-right"><Delta value={r.perf["1M"]} quoteType={r.quote_type} /></td>

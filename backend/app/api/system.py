@@ -22,7 +22,8 @@ def meta(session: Session = Depends(get_session)):
     srcs = list(session.scalars(select(m.DataSource)))
     runs = list(session.scalars(select(m.IngestionRun).order_by(m.IngestionRun.id.desc()).limit(10)))
     used = set(session.scalars(select(m.PriceBar.source_id).distinct())) | \
-        set(session.scalars(select(m.IndicatorObservation.source_id).distinct()))
+        set(session.scalars(select(m.IndicatorObservation.source_id).distinct())) | \
+        set(session.scalars(select(m.NewsItem.source_id).distinct()))
     real_in_use = [s for s in srcs if not s.is_demo and s.id in used]
     any_demo = any(s.is_demo and s.id in used for s in srcs)
     catalogue = coverage.catalogue()
@@ -31,6 +32,13 @@ def meta(session: Session = Depends(get_session)):
     return {
         # demo: everything simulated; mixed: some series real; real: no simulated series in use
         "mode": "demo" if not real_in_use else ("mixed" if any_demo else "real"),
+        "demo_data": get_settings().demo_data,
+        # sections with something to show; the UI hides the rest
+        "features": {
+            "real_estate": session.scalar(select(m.ReSeries.region_id).limit(1)) is not None,
+            "calendar_events": session.scalar(select(m.EconomicEvent.id).limit(1)) is not None,
+            "news": session.scalar(select(m.NewsItem.id).limit(1)) is not None,
+        },
         "real_sources": [s.id for s in real_in_use],
         "provider_errors": [{"source_id": s.id, "name": s.name, "error": s.last_error} for s in srcs
                             if s.last_error and s.id in enabled],

@@ -105,6 +105,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const updatePreferences = async (patch: Partial<UserPreferences>): Promise<UserPreferences> => {
+    // Guests keep their settings in local storage (each caller saves there too); there is no account to
+    // update, so don't call the API and leave an unhandled "Authentication required" rejection behind.
+    if (!user) return { ...(preferences ?? {}), ...patch } as UserPreferences;
     const updated = await api.updatePreferences(patch);
     setPreferences(updated);
     qc.setQueryData(["account"], (prev: unknown) => {

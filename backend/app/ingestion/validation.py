@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass, field
 from datetime import date
 
-from app.providers.base import BarRecord, ObservationRecord
+from app.providers.base import BarRecord, ObservationRecord, ReSeriesRecord
 
 
 @dataclass
@@ -77,6 +77,28 @@ def validate_observations(
             report.reject("duplicate")
         elif not _finite(o.value):
             report.reject("non_finite")
+        else:
+            seen.add(key)
+            out.append(o)
+            report.accepted += 1
+    return out
+
+
+RE_METRICS = {"flat_price_m2", "house_price_m2", "flat_index", "wage", "hpi"}
+
+
+def validate_re_series(rows: list[ReSeriesRecord], report: ValidationReport) -> list[ReSeriesRecord]:
+    """Prices, indices and wages are strictly positive; anything else is a parsing error upstream."""
+    out: list[ReSeriesRecord] = []
+    seen: set[tuple[str, str, date]] = set()
+    for o in rows:
+        key = (o.region_id, o.metric, o.period)
+        if o.metric not in RE_METRICS:
+            report.reject("unknown_metric")
+        elif key in seen:
+            report.reject("duplicate")
+        elif not _finite(o.value) or o.value <= 0:
+            report.reject("non_positive")
         else:
             seen.add(key)
             out.append(o)

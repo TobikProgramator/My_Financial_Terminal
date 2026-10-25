@@ -10,9 +10,13 @@ export interface TourStep {
   why?: string;
   /** Concrete thing to try while the step is open. The spotlighted element stays interactive. */
   tryIt?: string;
+  /** Only shown when this kind of data is present (e.g. no real-estate chapter without real-estate data). */
+  requires?: TourFeature;
 }
 
-export const COMPARE_DEMO = "/compare?ids=SPX,NVDA,BTC,XAU,EURCZK,US10Y&range=1Y";
+export type TourFeature = "demo" | "real" | "real_estate" | "calendar_events" | "news";
+
+export const COMPARE_DEMO = "/compare?ids=SPX,NVDA,BTC,BRENT,EURCZK,US10Y&range=1Y";
 
 export const TOUR_STEPS: TourStep[] = [
   {
@@ -41,9 +45,15 @@ export const TOUR_STEPS: TourStep[] = [
     why: "A short list of statistically unusual moves is a faster starting point for research than scanning hundreds of tickers.",
   },
   {
-    id: "demo-label", route: "/", target: "demo-indicator", chapter: "Market overview",
+    id: "demo-label", route: "/", target: "demo-indicator", chapter: "Market overview", requires: "demo",
     title: "Simulated data is always labelled",
     body: "This build runs on a deterministic demonstration dataset, so it works without API keys. Every simulated price, headline, statistic and property estimate carries a SIMULATED tag, and this indicator stays visible while demo data is in use.",
+    why: "Data provenance is a core feature: you should always know where a number came from and how fresh it is.",
+  },
+  {
+    id: "sources", route: "/", target: "demo-indicator", chapter: "Market overview", requires: "real",
+    title: "Every number has a source",
+    body: "Prices, yields and statistics come from official and licensed sources - central banks, statistics offices, exchanges and data vendors. Each value shows its source, its date and whether it is end-of-day or periodic; nothing is labelled live unless it is.",
     why: "Data provenance is a core feature: you should always know where a number came from and how fresh it is.",
   },
   {
@@ -83,28 +93,28 @@ export const TOUR_STEPS: TourStep[] = [
     tryIt: "Add an instrument with the field at the top of the list, or create a new watchlist. The star button on any asset page does the same.",
   },
   {
-    id: "intelligence", route: "/intelligence?item=n-us-cpi", target: "intel-detail", chapter: "Market intelligence",
+    id: "intelligence", route: "/intelligence", target: "intel-detail", chapter: "Market intelligence", requires: "news",
     title: "Observations, interpretation and analysis - kept apart",
     body: "Each item separates observations (computed from our stored data at read time, so they match the charts), interpretations attributed to a named source, and machine-generated analysis labelled with how it was produced. Linked instruments, indicators and events are one click away.",
     why: "Separating what happened from what someone thinks it means is essential when news, opinion and AI-generated text mix.",
   },
   {
-    id: "calendar", route: "/calendar", target: "calendar-table", chapter: "Economic calendar",
+    id: "calendar", route: "/calendar", target: "calendar-table", chapter: "Economic calendar", requires: "calendar_events",
     title: "What could move markets next",
     body: "Central-bank decisions, inflation, GDP and labour releases and company earnings, with previous, consensus and actual values. Surprises versus consensus are highlighted once a release is out.",
     tryIt: "Select an indicator on the right to see its full history.",
   },
   {
-    id: "re-map", route: "/real-estate", target: "re-map", chapter: "Czech real estate",
+    id: "re-map", route: "/real-estate?view=market", target: "re-map", chapter: "Czech real estate", requires: "real_estate",
     title: "Czech property markets by region",
-    body: "All 14 Czech regions compared on asking price per m², rents, gross rental yield and affordability. Prague is the most expensive and has the lowest yield; regions such as Ústí nad Labem show the opposite.",
+    body: "All 14 Czech regions compared on the price per m² of flats and houses actually sold, price growth and affordability against local wages. The figures are official statistics from the land registry, published with a lag of several months.",
     tryIt: "Switch the map metric, or click a region to open its history.",
   },
   {
-    id: "re-detail", route: "/real-estate?region=PHA", target: "re-detail", chapter: "Czech real estate",
-    title: "Yield versus the cost of borrowing",
-    body: "A region's price and rent history since 2016, its gross yield against the average new-mortgage rate, and the monthly payment on a typical flat relative to local wages. Values are illustrative; the panel below lists the datasets needed to make each metric real.",
-    why: "When gross yield is below the mortgage rate, rental income alone does not cover financing - returns depend on price growth.",
+    id: "re-detail", route: "/real-estate?view=market&region=PHA", target: "re-detail", chapter: "Czech real estate", requires: "real_estate",
+    title: "Prices against wages",
+    body: "A region's average prices for flats and houses, its flat price index against the national one, and how many years of the local average wage a 70 m² flat costs. Rents are not covered: there is no official regional rent statistic.",
+    why: "Average prices move with the mix of homes sold; the index tracks like-for-like price change. Reading both avoids mistaking a change in what sold for a change in prices.",
   },
   {
     id: "workspace", route: "/workspace", target: "workspace-main", chapter: "Research workspace",
@@ -115,6 +125,6 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "done", route: "/", chapter: "Done",
     title: "You're ready to explore",
-    body: "That's the tour. Use Ctrl K (or /) to jump to any instrument, indicator or region. You can replay this tour at any time from the sidebar, and reset the demo workspace under Data & sources.",
+    body: "That's the tour. Use Ctrl K (or /) to jump to any instrument or indicator. You can replay this tour at any time from the sidebar; sources and their freshness are listed under Data & sources.",
   },
 ];

@@ -7,7 +7,7 @@ test("first launch shows the welcome screen, the tour can be started, navigated,
   await expect(welcome.getByText("Learn how the financial world fits together.")).toBeVisible();
   await expect(welcome.getByRole("button", { name: "Explore dashboard" })).toBeVisible();
 
-  await welcome.getByRole("button", { name: "Start interactive demo" }).click();
+  await welcome.getByRole("button", { name: "Start guided tour" }).click();
   const card = page.getByTestId("tour-card");
   await expect(card).toBeVisible();
   await expect(page.getByTestId("tour-progress")).toHaveText(/Step 1 of \d+/);
@@ -42,7 +42,7 @@ test("first launch shows the welcome screen, the tour can be started, navigated,
 
 test("the full tour visits every chapter and can be finished", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Start interactive demo" }).click();
+  await page.getByTestId("welcome").getByRole("button", { name: "Start guided tour" }).click();
   const chapters = new Set<string>();
   for (let i = 0; i < 40; i++) {
     const progress = await page.getByTestId("tour-progress").textContent();

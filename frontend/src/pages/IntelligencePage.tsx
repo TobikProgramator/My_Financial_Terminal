@@ -2,7 +2,8 @@ import clsx from "clsx";
 import { Bot, CheckCircle2, CircleDashed, ExternalLink, Info, Quote } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { fmtEventValue, KindIcon } from "@/components/MarketBits";
-import { DemoTag, EmptyState, ErrorState, LoadingRows, Panel, Segmented } from "@/components/ui";
+import { DemoTag, EmptyState, ErrorState, LoadingRows, ModeTag, Panel, RowSource, Segmented } from "@/components/ui";
+import { provenanceMode } from "@/lib/dataMode";
 import { fmtDateTime } from "@/lib/format";
 import { useNews } from "@/lib/hooks";
 import type { Fact, NewsItem } from "@/lib/types";
@@ -33,12 +34,20 @@ export function IntelligencePage() {
         <h1 className="page-title">Market intelligence</h1>
         <p className="text-[12px] text-muted">Developments linked to instruments, indicators and events - with observations, interpretation and analysis kept apart.</p>
       </div>
-      <div className="flex items-start gap-2.5 border border-demo/30 bg-demo/5 px-3 py-2 text-[12px] text-ink-2">
+      <div className="flex items-start gap-2.5 rounded-[6px] border border-line px-3 py-2 text-[12px] text-ink-2">
         <DemoTag className="mt-0.5 shrink-0" />
-        <p>
-          No news source is connected. These items are <strong className="text-ink">demonstration content</strong> describing events that
-          exist only in the simulated dataset - they are not real headlines and have no external source links.
-        </p>
+        {items.some((n) => !n.provenance.is_demo) ? (
+          <p>
+            <strong className="text-ink">Real:</strong> central-bank press releases (ECB, Federal Reserve, CNB), with a link to the original.
+            They carry no computed observations or analysis. <strong className="text-ink">Simulated:</strong> every item marked with the hatch,
+            which describes events that exist only in the demonstration dataset.
+          </p>
+        ) : (
+          <p>
+            No news source is connected. These items are <strong className="text-ink">demonstration content</strong> describing events that
+            exist only in the simulated dataset - they are not real headlines and have no external source links.
+          </p>
+        )}
       </div>
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[380px_1fr]">
         <Panel title="Feed" actions={null}>
@@ -63,7 +72,8 @@ export function IntelligencePage() {
                   <button onClick={() => set("item", n.id)} aria-current={n.id === selected?.id}
                     className={clsx("block w-full px-3 py-2 text-left", n.id === selected?.id ? "bg-panel-3" : "hover:bg-panel-2")}>
                     <div className="flex items-center gap-2 text-[11px] text-muted">
-                      <span className="tracking-wider uppercase">{n.category.replace("_", " ")}</span>
+                      <RowSource sourceId={n.provenance.source_id} />
+                      <span className="tracking-wider uppercase">{n.provenance.is_demo ? n.category.replace("_", " ") : n.source_label}</span>
                       <span className="num">{fmtDateTime(n.published_at)}</span>
                     </div>
                     <p className="mt-0.5 text-[13px] leading-snug font-medium text-ink">{n.headline}</p>
@@ -123,7 +133,7 @@ function Detail({ item }: { item: NewsItem }) {
             <span className="num">Published {fmtDateTime(item.published_at)}</span>
             <span>·</span>
             <span>Reported by {item.source_label}</span>
-            <DemoTag />
+            {item.provenance.is_demo ? <DemoTag /> : <ModeTag mode={provenanceMode(item.provenance)} />}
           </div>
           <h2 className="mt-1.5 text-[18px] leading-snug font-semibold tracking-tight">{item.headline}</h2>
           <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">{item.summary}</p>
@@ -134,10 +144,17 @@ function Detail({ item }: { item: NewsItem }) {
           )}
         </header>
 
-        <section className="space-y-1.5">
-          <SectionLabel icon={CheckCircle2} label="Observations" tone="border-line-strong text-ink" help="Computed from our stored data when you open this item, so they match the charts; not independently reported" />
-          <ul>{item.facts?.map((f, i) => <FactRow key={i} f={f} />)}</ul>
-        </section>
+        {(item.facts?.length ?? 0) > 0 ? (
+          <section className="space-y-1.5">
+            <SectionLabel icon={CheckCircle2} label="Observations" tone="border-line-strong text-ink" help="Computed from our stored data when you open this item, so they match the charts; not independently reported" />
+            <ul>{item.facts?.map((f, i) => <FactRow key={i} f={f} />)}</ul>
+          </section>
+        ) : !item.provenance.is_demo && (
+          <p className="text-[12px] text-muted">
+            This is the issuer&apos;s own release: read it at the original link. No observations, interpretation or analysis
+            are added. The linked instruments and indicators below are the issuer&apos;s currency area, not a claim about market impact.
+          </p>
+        )}
 
         {item.interpretations && item.interpretations.length > 0 && (
           <section className="space-y-1.5">

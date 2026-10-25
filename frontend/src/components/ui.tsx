@@ -85,7 +85,7 @@ export function SourceBadge({ p, className }: { p: Provenance | null | undefined
       {rs && (
         <span role="status" data-tip={rs.error ? `${rs.source_name}: ${rs.error}` : `${rs.source_name} has not supplied data yet`}
           className="rounded-[4px] border border-down/50 px-1.5 py-px text-[11px] font-medium text-ink">
-          {rs.status === "failed" ? `${rs.source_name.split(" - ")[0]} failed - showing simulated` : `Waiting for ${rs.source_name.split(" - ")[0]}`}
+          {rs.status === "failed" ? `${rs.source_name.split(" - ")[0]} failed` : `Waiting for ${rs.source_name.split(" - ")[0]}`}
         </span>
       )}
     </span>

@@ -4,7 +4,7 @@
 PYTHON ?= $(shell for p in python3.13 python3.12 python3.11 python3 python; do \
   if command -v $$p >/dev/null 2>&1 && $$p -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then command -v $$p; break; fi; done)
 
-setup:            ## Install backend (venv) and frontend dependencies, create DB and seed demo data
+setup:            ## Install backend (venv) and frontend dependencies, create DB and load real data
 	@if [ -z "$(PYTHON)" ]; then \
 	  echo "ERROR: Python 3.11 or newer is required but was not found (macOS ships 3.9, which is too old)."; \
 	  echo "  macOS:  brew install python@3.12      (or download from https://www.python.org/downloads/)"; \
@@ -29,7 +29,7 @@ backend:          ## API only, with auto-reload
 frontend:         ## Web app only
 	cd frontend && npx vite --port 5173
 
-seed:             ## Re-ingest all enabled providers (demo dataset + optional live adapters)
+seed:             ## Re-ingest all enabled providers (real sources; DEMO_DATA=true loads the test dataset)
 	cd backend && .venv/bin/python -m app.cli seed
 
 test: test-backend test-frontend

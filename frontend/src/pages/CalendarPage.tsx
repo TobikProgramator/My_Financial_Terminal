@@ -3,9 +3,9 @@ import { Fragment, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { TimeChart } from "@/components/charts/TimeChart";
 import { fmtEventValue, ImportanceDots, IndicatorTile, KindIcon } from "@/components/MarketBits";
-import { DemoTag, EmptyState, ErrorState, LoadingRows, Panel, Segmented, Skeleton, SourceBadge } from "@/components/ui";
+import { Delta, DemoTag, EmptyState, ErrorState, LoadingRows, Panel, Segmented, Skeleton, SourceBadge } from "@/components/ui";
 import { fmtDate, fmtNum, fmtPeriod } from "@/lib/format";
-import { useCalendar, useIndicator, useIndicators } from "@/lib/hooks";
+import { useCalendar, useFeatures, useIndicator, useIndicators } from "@/lib/hooks";
 import type { CalendarEvent } from "@/lib/types";
 
 const REGIONS = [{ value: "all", label: "All" }, { value: "US", label: "US" }, { value: "EU", label: "Euro area" }, { value: "CZ", label: "Czechia" }];
@@ -27,17 +27,24 @@ export function CalendarPage() {
   const events = (cal.data?.events ?? []).filter((e) => kind === "all" || e.kind === kind);
   const asOf = cal.data?.as_of;
   const indicators = useIndicators();
+  const { calendar_events: hasEvents } = useFeatures();
 
   return (
     <div className="space-y-3">
       <div>
-        <h1 className="page-title">Economic calendar &amp; macro</h1>
-        <p className="text-[12px] text-muted">
-          Scheduled releases and decisions around {asOf ? fmtDate(asOf) : "the data date"}. Dates and consensus figures are illustrative; previous/actual values come from the indicator series. <DemoTag className="ml-1 align-middle" />
-        </p>
+        <h1 className="page-title">{hasEvents ? <>Economic calendar &amp; macro</> : "Macro indicators"}</h1>
+        {hasEvents ? (
+          <p className="text-[12px] text-muted">
+            Scheduled releases and decisions around {asOf ? fmtDate(asOf) : "the data date"}. Dates and consensus figures are illustrative; previous/actual values come from the indicator series. <DemoTag className="ml-1 align-middle" />
+          </p>
+        ) : (
+          <p className="text-[12px] text-muted">
+            Policy rates, inflation, growth and labour data from official statistics. No real release calendar is connected, so scheduled events and consensus figures are not shown.
+          </p>
+        )}
       </div>
       <div className="grid grid-cols-1 gap-3 2xl:grid-cols-12">
-        <Panel tour="calendar-table" className="2xl:col-span-7" title="Events"
+        {hasEvents && <Panel tour="calendar-table" className="2xl:col-span-7" title="Events"
           actions={
             <div className="flex flex-wrap gap-1.5">
               <Segmented label="Region" size="xs" options={REGIONS} value={region} onChange={(v) => set("region", v)} />
@@ -47,8 +54,8 @@ export function CalendarPage() {
           }>
           {cal.error ? <ErrorState error={cal.error} compact onRetry={() => cal.refetch()} /> : cal.isLoading ? <LoadingRows rows={12} /> :
             events.length === 0 ? <EmptyState title="No events match these filters" /> : <EventsTable events={events} asOf={asOf!} />}
-        </Panel>
-        <div className="space-y-3 2xl:col-span-5">
+        </Panel>}
+        <div className={clsx("space-y-3", hasEvents ? "2xl:col-span-5" : "2xl:col-span-12")}>
           <Panel title="Indicators" subtitle="Select one to see its history">
             {indicators.isLoading ? <LoadingRows /> : (
               <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3">
@@ -106,9 +113,16 @@ function EventsTable({ events, asOf }: { events: CalendarEvent[]; asOf: string }
                     </span>
                     {(e.related_instruments.length > 0 || e.notes) && (
                       <span className="mt-0.5 flex flex-wrap items-center gap-1 pl-5 text-[11px] text-muted">
-                        {e.related_instruments.slice(0, 5).map((r) => (
-                          <Link key={r} to={`/asset/${r}`} className="rounded-[4px] bg-panel-2 px-1 text-ink-2 hover:text-ink">{r}</Link>
-                        ))}
+                        {e.related_instruments.slice(0, 5).map((r) => {
+                          const mv = e.market_reaction?.find((x) => x.id === r);
+                          return (
+                            <Link key={r} to={`/asset/${r}`} className="inline-flex items-center gap-1 rounded-[4px] bg-panel-2 px-1 text-ink-2 hover:text-ink"
+                              data-tip={mv ? `${r} close-to-close on the release day. Shown for context; not attributed to the release.` : undefined}>
+                              {r}{mv && <Delta value={mv.change} quoteType={mv.quote_type} digits={1} />}
+                            </Link>
+                          );
+                        })}
+                        {(e.market_reaction?.length ?? 0) > 0 && <span>move on the day</span>}
                         {e.notes && <span>{e.notes}</span>}
                       </span>
                     )}
@@ -120,6 +134,8 @@ function EventsTable({ events, asOf }: { events: CalendarEvent[]; asOf: string }
                         data-tip={surprise !== null && surprise !== 0 ? `${surprise > 0 ? "Above" : "Below"} consensus by ${fmtNum(Math.abs(surprise), 2)}` : "In line with consensus"}>
                         {fmtEventValue(e.actual, e.unit)}{surprise !== null && surprise !== 0 && (surprise > 0 ? " ▲" : " ▼")}
                       </span>
+                    ) : e.values_withheld ? (
+                      <span className="text-muted" data-tip="Simulated event: its values are withheld because this indicator now uses real data. See the indicator history.">withheld</span>
                     ) : <span className="text-muted">{e.status === "upcoming" ? "pending" : "—"}</span>}
                   </td>
                   <td className="num px-2 text-right">{fmtEventValue(e.consensus, e.unit)}</td>

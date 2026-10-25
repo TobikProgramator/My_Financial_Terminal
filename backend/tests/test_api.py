@@ -87,11 +87,12 @@ def test_real_estate_metrics(client):
     o = client.get("/api/real-estate/overview").json()
     assert len(o["regions"]) == 14
     pha = next(r for r in o["regions"] if r["id"] == "PHA")
-    assert abs(pha["gross_yield"] - pha["rent_per_m2"] * 12 / pha["price_per_m2"]) < 1e-4
-    assert pha["gross_yield"] == min(r["gross_yield"] for r in o["regions"])
-    assert pha["yield_spread"] < 0
+    assert pha["flat_price_m2"] == max(r["flat_price_m2"] for r in o["regions"])
+    assert pha["price_to_income"] == round(pha["flat_price_m2"] * 70 / (pha["wage"] * 12), 2)
+    assert o["national"]["flat_price_m2"] and o["gaps"]
     d = client.get("/api/real-estate/regions/PHA").json()
-    assert d["history"][0]["period"] == "2016-01-01" and len(d["history"]) == 43
+    assert d["index_history"][0]["period"] == "2016-01-01" and len(d["index_history"]) == 43
+    assert [h["period"][:4] for h in d["flat_price_history"]] == [str(y) for y in range(2016, 2026)]
 
 
 def test_watchlist_lifecycle(client):
@@ -197,3 +198,26 @@ def test_history_intervals_overlays_and_available_ranges(client):
     assert "MAX" in h["available_ranges"] and "1D" not in h["available_ranges"]
     assert client.get("/api/instruments/SPX/history?sma=7").status_code == 422
     assert client.get("/api/instruments/SPX/history?interval=H").status_code == 422
+
+
+def test_explorer_never_interleaves_yield_bp_with_price_returns(client):
+    items = client.get("/api/instruments?sort=perf.1Y&order=desc").json()["items"]
+    kinds = [i["quote_type"] for i in items if i["perf"].get("1Y") is not None]
+    assert kinds == sorted(kinds, key=lambda k: k != "price")  # all prices first, then yields
+    prices = [i["perf"]["1Y"] for i in items if i["quote_type"] == "price" and i["perf"].get("1Y") is not None]
+    assert prices == sorted(prices, reverse=True)
+
+
+def test_released_events_report_same_day_moves_only_from_matching_sources(client):
+    cal = client.get("/api/calendar").json()
+    released = [e for e in cal["events"] if e["status"] == "released" and e["related_instruments"]]
+    assert released
+    assert all(e["market_reaction"] == [] for e in cal["events"] if e["status"] == "upcoming")
+    meta = {s["id"]: s["is_demo"] for s in client.get("/api/meta").json()["sources"]}
+    seen = 0
+    for e in released:
+        for r in e["market_reaction"]:
+            assert r["date"] == e["scheduled_at"][:10] and r["id"] in e["related_instruments"]
+            assert meta[r["source_id"]] == meta[e["source_id"]]  # never simulated event + real move
+            seen += 1
+    assert seen > 0

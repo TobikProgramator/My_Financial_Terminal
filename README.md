@@ -4,21 +4,27 @@
 commodities, currencies, government bond yields, macroeconomic indicators, an economic calendar, market
 intelligence and Czech residential real estate together in one application.
 
-The first version runs entirely on a **deterministic, clearly labelled demonstration dataset**, so it works
-offline with no API keys. Every simulated value carries a `SIMULATED` label, and a persistent *Demo mode*
-indicator stays visible while demo data is in use.
+It shows **real end-of-day and official data only**, from public sources that need no API key (CNB and ECB
+exchange rates and policy rates, US Treasury and Bundesbank yields, CoinGecko crypto, EIA oil and gas,
+FRED/BLS/BEA US macro, Eurostat and ČSÚ inflation, GDP and unemployment, Prague Stock Exchange shares,
+SEC EDGAR fundamentals, ECB/Fed/CNB press releases; index levels with `ENABLE_LICENSED_INDICES=true` for
+personal use). US stocks and ETFs need a free `TWELVE_DATA_API_KEY` in `backend/.env` (Alpha Vantage is a
+fallback). Instruments and sections without a working source (e.g. gold, FTSE 100, the release calendar, Czech
+rents) are not shown; nothing is simulated or labelled live. If a source fails, the last good
+data stays and says so. The deterministic demo dataset remains for the test suites only (`DEMO_DATA=true`).
+See [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) for coverage and gaps.
 
 ## Quick start
 
 Requirements: **Python 3.11+** (the macOS system Python 3.9 is too old: `brew install python@3.12`), Node.js 20+ (22 recommended). PostgreSQL is optional; SQLite is used by default. `make setup` finds a suitable Python automatically and tells you if there is none.
 
 ```bash
-make setup     # backend venv + deps, frontend deps, database migration + demo seed
+make setup     # backend venv + deps, frontend deps, database migration + first data load
 make dev       # API on :8000, web app on :5173
 ```
 
 Open **http://localhost:5173**. On first launch you'll see a welcome screen with two choices:
-**Start interactive demo** (about a 4-minute guided tour) or **Explore dashboard**.
+**Start guided tour** (about 4 minutes) or **Explore dashboard**.
 
 <details>
 <summary>Without make</summary>
@@ -28,7 +34,7 @@ Open **http://localhost:5173**. On first launch you'll see a welcome screen with
 cd backend
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cp .env.example .env
-.venv/bin/python -m app.cli init                     # migrate + seed (also happens automatically on start)
+.venv/bin/python -m app.cli init                     # migrate + load real data (also happens on start)
 .venv/bin/uvicorn app.main:app --port 8000 --reload
 
 # frontend (second terminal)
@@ -47,18 +53,18 @@ DATABASE_URL=postgresql+psycopg://fi:fi@localhost:5432/fi
 make seed
 ```
 
-## Exploring the guided demo
+## Guided tour
 
-* **First launch** → *Start interactive demo*. The tour has 17 steps across 8 chapters: market overview,
-  asset research, comparison, watchlists, market intelligence, economic calendar, Czech real estate and
-  the research workspace.
+* **First launch** → *Start guided tour*. The tour walks through market overview, asset research,
+  comparison, watchlists, market intelligence, macro and the research workspace; steps for sections
+  without real data (e.g. calendar events) are skipped.
 * Each step opens the **real screen** and spotlights the relevant component. The spotlighted area stays
   interactive, so you can, for example, switch the chart range while the step is open.
 * Controls: progress bar and step counter, **Back / Next**, **Skip tour**, keyboard `←` `→` `Esc`.
 * Progress and completion are stored in `localStorage`: a finished or skipped tour won't reappear, and a
   reload mid-tour resumes where you left off.
 * **Replay** any time from the sidebar (*Replay guided tour*).
-* **Restart the whole demo** under *Data & sources → Reset demo & restart onboarding*. This restores the
+* **Restart onboarding** under *Data & sources → Reset workspace & restart onboarding*. This restores the
   starter watchlists, comparison and note, and shows the welcome screen again.
 
 Useful shortcuts: `Ctrl K` / `⌘K` or `/` opens global search (instruments, indicators, regions).
@@ -67,16 +73,16 @@ Useful shortcuts: `Ctrl K` / `⌘K` or `/` opens global search (instruments, ind
 
 | Section | What it does |
 |---|---|
-| **Overview** | Cross-asset snapshot, multi-horizon performance heat-map, detected anomalies (3σ moves, 52-week highs/lows, volatility spikes), macro indicators, upcoming events, intelligence, watchlist. Panels can be hidden via *Customize*. |
-| **Markets** | Searchable, filterable, sortable directory of 48 instruments across 7 asset classes. |
-| **Asset pages** | Class-aware research: price/yield chart (line or candles, volume, crosshair), performance, risk statistics (volatility, drawdown, beta, z-score), fundamentals derived from price (market cap, P/E, P/S, dividend yield), ETF/crypto/FX/bond/commodity profiles, related news, events, instruments, notes and provenance. |
-| **Compare** | Up to 8 instruments rebased to 100 on an aligned calendar. Yields are plotted separately in basis points. Includes risk/return metrics, a correlation matrix and explicit caveats (mixed currencies, calendar alignment, short history, FX direction). Comparisons can be saved. |
+| **Overview** | Views: *Dashboard* (performance chart, snapshot, cross-asset heat-map, anomalies, macro, events, intelligence, watchlist; panels can be hidden via *Customize*), *Cross-asset*, *Movers* (gainers/losers by %, yields separately by bp), *Macro*, *Briefing* and *Watchlist*. |
+| **Markets** | Searchable, filterable, sortable directory of the instruments with a working real source, with column selection and saved views (filters + columns). Yields are ranked separately from price returns. |
+| **Asset pages** | Class-aware research: price/yield chart (line, area, candles and OHLC bars where open/high/low exist; daily, weekly or monthly bars; SMA 20/50/200; volume; only the ranges the history covers, up to MAX), performance, risk statistics (volatility, drawdown, beta, z-score), fundamentals derived from price (market cap, P/E, P/S, dividend yield), ETF/crypto/FX/bond/commodity profiles, related news, events, instruments, notes and provenance. |
+| **Compare** | Up to 8 instruments: rebased performance, absolute prices, performance relative to a benchmark and rolling correlation (21–252 days), optionally converted to USD, EUR or CZK with same-day FX. Yields are plotted separately in basis points. Risk/return metrics, a correlation matrix and explicit caveats (currencies, conversion sources, calendar alignment, short history, real vs simulated). Presets and saved comparisons. |
 | **Watchlists** | Create, rename, delete; add/remove instruments; one-click compare. Stored in the database. |
 | **Intelligence** | Items separate **observations** (computed from stored data at read time, so they always match the charts), **interpretations** (attributed to a named source) and **generated analysis** (labelled with its method), linked to instruments, indicators and events. |
-| **Calendar & macro** | Rate decisions, data releases and earnings with previous/consensus/actual and surprises; 13 indicators with history. |
-| **Real estate** | 14 Czech regions: price/m², rent/m², gross yield, yield vs. mortgage rate, price-to-income, payment-to-wage, quarterly history since 2016, and the datasets needed to make each metric real. |
+| **Calendar & macro** | Macro indicators with history, related instruments and press releases; with demo data also rate decisions, data releases and earnings with previous/consensus/actual and surprises, related instruments with their close-to-close move on the release day (context, not cause); 14 indicators with history, related instruments and news. |
+| **Real estate** | Five views. *Overview*: official snapshot, latest retrieved listings, saved properties. *Property search*: Realitní pes listings (asking prices) with the provider's filters, cursor paging, detail with portal links and per-portal price history, bookmarks. *Market analysis*: 14 regions from official statistics (ČSÚ land-registry prices and index, wages, price-to-income), Eurostat house price indices against neighbours, the CNB new-mortgage rate. *Rental analysis*: asking rents vs asking prices with an estimated gross yield when both samples are large enough. *Investment calculator*: yields, NOI, mortgage payment, cash flow, cash-on-cash, sensitivity tables. Listing search needs `REALITNI_PES_API_TOKEN`; every request counts against a small monthly quota, so nothing is fetched automatically. |
 | **Workspace** | Saved comparisons, watchlists and research notes, plus a clearly marked *Planned / not yet available* roadmap. |
-| **Data & sources** | Sources, freshness, licence notes, ingestion log, optional providers, demo reset. |
+| **Data & sources** | Every source with its data mode, last retrieval (UTC), errors and licence note; real-provider coverage and *Refresh now*; ingestion log; workspace reset. |
 | **Account** | Google OAuth profile, personal preferences, data export to JSON, and account deletion. |
 
 ## Google OAuth Authentication & User Accounts
@@ -84,7 +90,7 @@ Useful shortcuts: `Ctrl K` / `⌘K` or `/` opens global search (instruments, ind
 TS Financial Intelligence supports personal accounts authenticated **exclusively via Google OAuth 2.0 / OpenID Connect**.
 
 * **User Data Isolation:** Authenticated users own their watchlists, saved comparisons, research notes, and dashboard preferences. Data is strictly isolated across tenants with backend ownership checks.
-* **Unauthenticated Demo Mode:** Guests can explore the system with simulated starter data (`user_id is NULL`). Existing demo workflows are preserved.
+* **Guest access:** Guests can explore the app with a shared starter workspace (`user_id is NULL`): watchlists, a comparison and a note, all on real data.
 * **Account Hub (`/account`):** View Google profile details (name, email, verification status, avatar), manage persisted preferences (display currency CZK/EUR/USD, region Czechia/Europe/Global, default landing page, default timeframe, chart type), export personal data to JSON, and permanently delete accounts with full cascade cleanup.
 
 ### Google Cloud OAuth Configuration
@@ -116,10 +122,10 @@ To enable live Google Sign-In:
 ## Tests and checks
 
 ```bash
-make test        # backend pytest (36 tests) + frontend vitest (11 tests)
+make test        # backend pytest (113 tests, providers via recorded fixtures and mocks) + frontend vitest (21 tests)
 make lint        # ruff, tsc, eslint
 make build       # production frontend build
-make e2e         # Playwright: 16 browser journeys incl. the full guided tour (own servers on :8100/:5180)
+make e2e         # Playwright: 22 browser journeys incl. the full guided tour (own servers on :8100/:5180, real providers and the listing token off, DEMO_DATA=true)
 ```
 
 Backend tests also run against PostgreSQL: `TEST_DATABASE_URL=postgresql+psycopg://… pytest`.
@@ -136,5 +142,5 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DATA_SOURCES.
 
 ## Disclaimer
 
-Demonstration software. Nothing here is investment advice. Instrument names are used for recognisability
-only; all prices, statistics, headlines and property values in the demo dataset are simulated.
+Nothing here is investment advice. Data is end of day or periodic, may be delayed or revised, and is subject
+to each provider's terms (see docs/DATA_SOURCES.md). The demo dataset used by the tests is simulated.

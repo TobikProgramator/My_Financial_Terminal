@@ -55,5 +55,5 @@ def test_provider_bundle_is_complete_and_flagged_demo():
     assert p.source.is_demo
     b = p.fetch()
     assert len(b.instruments) == len(SPECS)
-    assert b.indicators and b.observations and b.events and b.news and b.regions and b.real_estate
+    assert b.indicators and b.observations and b.events and b.news and b.regions and b.re_series
     assert all(n.source_label.endswith("(simulated)") for n in b.news)

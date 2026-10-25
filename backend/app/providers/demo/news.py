@@ -185,20 +185,18 @@ ITEMS: list[NewsRecord] = [
         analysis_method=TEMPLATE,
     ),
     NewsRecord(
-        "n-prague-yields", "Prague rental yields remain the lowest in Czechia",
-        "Illustrative regional data show price growth outpacing rents in the capital.",
+        "n-prague-affordability", "Prague flats now cost the most years of local wages",
+        "Illustrative regional data show prices outpacing wages in the capital.",
         datetime(2026, 10, 14, 9, 0), "real_estate", SOURCE,
         related_instruments=[],
-        related_indicators=["CZ_MORTGAGE", "CNB_REPO"],
-        facts=[_f("re_metric", region="PHA", metric="gross_yield"),
-               _f("re_metric", region="ULK", metric="gross_yield"),
-               _f("re_metric", region="PHA", metric="price_change_1y"),
-               _f("indicator", indicator="CZ_MORTGAGE")],
-        interpretations=[{"text": "With gross yields below mortgage rates, leveraged buy-to-let in Prague "
-                                  "depends on continued price appreciation.", "attributed_to": DESK}],
-        analysis="When a region's gross rental yield is below the prevailing mortgage rate, rental income alone "
-                 "does not cover financing costs for a leveraged buyer. Open the real-estate section to "
-                 "compare the yield-minus-mortgage spread across regions.",
+        related_indicators=["CNB_REPO"],
+        facts=[_f("re_metric", region="PHA", metric="price_to_income"),
+               _f("re_metric", region="ULK", metric="price_to_income"),
+               _f("re_metric", region="PHA", metric="flat_index_change_1y")],
+        interpretations=[{"text": "Price growth ahead of wages keeps first-time buyers in Prague dependent on "
+                                  "family help or long commutes.", "attributed_to": DESK}],
+        analysis="Price-to-income compares the price of a 70 m2 flat with a year of the regional average gross "
+                 "wage. Open the real-estate section to compare it across regions.",
         analysis_method=TEMPLATE,
     ),
     NewsRecord(

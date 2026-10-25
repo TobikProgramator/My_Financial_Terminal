@@ -47,7 +47,8 @@ def test_ecb_csv_and_policy_rate_steps():
 
 def test_ecb_provider_derives_usdjpy_only_where_both_rates_exist():
     p = ECBProvider(date(2026, 10, 19), client=mock_client({
-        "D.USD.EUR": fixture("ecb_usd.csv"), "D.JPY.EUR": fixture("ecb_jpy.csv"), "DFR": fixture("ecb_dfr.csv")}))
+        "D.USD.EUR": fixture("ecb_usd.csv"), "D.JPY.EUR": fixture("ecb_jpy.csv"), "DFR": fixture("ecb_dfr.csv"),
+        "MIR/M.CZ": fixture("ecb_cz_mortgage.csv")}))
     p.limiter.min_interval = 0
     b = p.fetch()
     usd = {x.date: x.close for x in b.bars if x.instrument_id == "EURUSD"}
@@ -56,7 +57,9 @@ def test_ecb_provider_derives_usdjpy_only_where_both_rates_exist():
     jpy_per_eur = dict(parse_csv(fixture("ecb_jpy.csv")))
     d = max(jpy)
     assert jpy[d] == round(jpy_per_eur[d] / usd[d], 4)
-    assert {o.indicator_id for o in b.observations} == {"ECB_DFR"}
+    assert {o.indicator_id for o in b.observations} == {"ECB_DFR", "CZ_MORTGAGE"}
+    mortgage = sorted((o.period, o.value) for o in b.observations if o.indicator_id == "CZ_MORTGAGE")
+    assert mortgage[-1] == (date(2026, 8, 1), 4.94) and [i.id for i in b.indicators] == ["CZ_MORTGAGE"]
 
 
 def test_treasury_parses_tenors_in_percent():
@@ -161,3 +164,35 @@ def test_simulated_events_withhold_values_once_their_indicator_is_real(client, s
     linked = [e for e in ind["events"] if e["source_id"] == "demo"]
     assert linked, "demo calendar should reference CZ_GDP"
     assert all(e["values_withheld"] and e["actual"] is None and e["previous"] is None for e in linked)
+
+
+def test_beta_is_withheld_between_real_and_simulated_series(client, session):
+    from app.providers.base import BarRecord, Provider, ProviderBundle, SourceInfo
+
+    real = SourceInfo(id="test_real", name="Test real source", kind="official", is_demo=False, freshness="eod")
+    demo = client.get("/api/instruments/ASML/history?range=MAX").json()["bars"]
+
+    class RealASML(Provider):
+        source = real
+
+        def fetch(self):
+            return ProviderBundle(bars=[BarRecord("ASML", date.fromisoformat(b["t"]), b["c"]) for b in demo])
+
+    assert client.get("/api/instruments/ASML").json()["stats"].get("beta_1y") is not None  # both simulated
+    assert run_provider(session, RealASML(), today=date(2026, 10, 24)).status == "ok"
+    from app.services.series import cache
+
+    cache.invalidate()
+    st = client.get("/api/instruments/ASML").json()["stats"]
+    assert "beta_1y" not in st and "simulated" in st["beta_withheld"]
+
+
+def test_a_one_day_short_window_still_counts_as_one_year():
+    import numpy as np
+
+    from app.services import analytics as an
+
+    days = [date.fromordinal(date(2025, 10, 25).toordinal() + i) for i in range(365)]  # 365 daily points
+    vals = np.linspace(100.0, 110.0, len(days))
+    assert an.period_change(days, vals, "price", "1Y") is not None
+    assert an.period_change(days, vals, "price", "3Y") is None  # two years short: still missing
