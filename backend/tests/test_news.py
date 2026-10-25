@@ -472,7 +472,7 @@ def test_manual_refresh_has_a_cooldown(api, monkeypatch):
     import app.api.news as news_api
 
     monkeypatch.setattr(news_api, "refresh_news", lambda *a, **k: [])
-    monkeypatch.setattr(news_api, "_last_refresh", 0.0)
+    monkeypatch.setattr(news_api, "_last_refresh", None)
     assert api.post("/api/intelligence/refresh").json()["started"] is True
     again = api.post("/api/intelligence/refresh").json()
     assert again["started"] is False and "next in" in again["reason"]

@@ -22,7 +22,7 @@ from app.services import auth, news_feed
 router = APIRouter(prefix="/intelligence", tags=["intelligence"])
 REFRESH_COOLDOWN = 120.0
 _refresh_lock = threading.Lock()
-_last_refresh = 0.0
+_last_refresh: float | None = None  # monotonic time of the last manual refresh; None = never
 
 
 def _csv(v: str | None) -> list[str] | None:
@@ -178,7 +178,8 @@ def refresh(session: Session = Depends(get_session), settings: Settings = Depend
             "sources": news_feed.news_sources(session, settings),
         }
     try:
-        wait = REFRESH_COOLDOWN - (time.monotonic() - _last_refresh)
+        # monotonic() starts at an arbitrary point (boot time on Linux), so "never" can't be 0.0
+        wait = 0.0 if _last_refresh is None else REFRESH_COOLDOWN - (time.monotonic() - _last_refresh)
         if wait > 0:
             return {
                 "started": False,
