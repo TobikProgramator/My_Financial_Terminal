@@ -1,7 +1,7 @@
 import type { CompareOptions,
   AccountDetail, AuthConfig, AuthMeResponse, CalendarEvent, Comparison, Dashboard, History, Indicator,
   InstrumentDetail, InstrumentSummary, ListingDetail, ListingFreshness, ListingProviderStatus, ListingQuery, ListingSearch,
-  Meta, NewsItem, Note, RealEstateOverview, RegionDetail, RentalAnalysis, SavedComparison, SavedProperty,
+  Article, ArticleDetail, Briefing, FeedParams, FeedResponse, FeedView, HousingFinance, Meta, NewsPrefs, NewsSource, NewsItem, Note, RealEstateOverview, RegionDetail, RentalAnalysis, SavedComparison, SavedProperty,
   SearchResult, UserDataExport, UserPreferences, UserProfile, Watchlist,
 } from "./types";
 
@@ -81,6 +81,18 @@ export const api = {
   },
   realEstate: () => request<RealEstateOverview>("/real-estate/overview"),
   region: (id: string) => request<RegionDetail>(`/real-estate/regions/${id}`),
+  housingFinance: () => request<HousingFinance>("/real-estate/housing-finance"),
+  feed: (p: FeedParams) => request<FeedResponse>(`/intelligence/feed?${new URLSearchParams(p)}`),
+  article: (id: string) => request<ArticleDetail>(`/intelligence/articles/${encodeURIComponent(id)}`),
+  setArticleState: (id: string, patch: { saved?: boolean; read?: boolean; hidden?: boolean; note?: string }) =>
+    request<Article["state"]>(`/intelligence/articles/${encodeURIComponent(id)}/state`, { method: "POST", body: json(patch) }),
+  briefing: () => request<Briefing>("/intelligence/briefing"),
+  newsPrefs: () => request<NewsPrefs>("/intelligence/preferences"),
+  saveNewsPrefs: (p: Partial<NewsPrefs>) => request<NewsPrefs>("/intelligence/preferences", { method: "PUT", body: json(p) }),
+  feedViews: () => request<{ items: FeedView[] }>("/intelligence/views"),
+  createFeedView: (name: string, filters: FeedParams) => request<FeedView>("/intelligence/views", { method: "POST", body: json({ name, filters }) }),
+  deleteFeedView: (id: number) => request<void>(`/intelligence/views/${id}`, { method: "DELETE" }),
+  refreshNews: () => request<{ started: boolean; reason?: string; sources: NewsSource[] }>("/intelligence/refresh", { method: "POST" }),
   listings: (q: ListingQuery, refresh = false) =>
     request<ListingSearch>(`/real-estate/listings?${new URLSearchParams({ ...q, ...(refresh ? { refresh: "true" } : {}) })}`),
   recentListings: () => request<{ items: ListingSearch[] }>("/real-estate/listings/recent"),

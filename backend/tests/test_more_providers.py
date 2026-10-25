@@ -103,7 +103,8 @@ def test_press_provider_survives_one_feed_down_and_is_shown_as_real_news(client,
     p = PressReleaseProvider(client=client_for({"ecb.europa.eu": fx("rss_ecb.xml"), "federalreserve": 503,
                                                 "cnb.cz": fx("rss_cnb.xml")}))
     p.limiter.min_interval = 0
-    assert run_provider(session, p).status == "ok"
+    run = run_provider(session, p)
+    assert run.status == "partial" and "Federal Reserve" in run.message  # the failing feed is disclosed
     news = client.get("/api/news").json()["items"]
     real = [n for n in news if n["provenance"]["source_id"] == "cb_press"]
     assert real and all(not n["provenance"]["is_demo"] and n["url"] for n in real)

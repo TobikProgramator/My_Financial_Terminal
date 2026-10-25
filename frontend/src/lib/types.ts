@@ -578,3 +578,148 @@ export interface UserDataExport {
     updated_at: string | null;
   }[];
 }
+
+/* ---- Housing finance (ČNB ARAD) ---- */
+
+export interface HFPoint { period: string; value: number | null }
+
+export interface HFSeries {
+  id: string;
+  arad_id: string;
+  kind: "volume" | "rate";
+  business: "all" | "pure_new" | "refinancing" | "other_new";
+  name: string;
+  definition: string;
+  official_name: string | null;
+  unit: string | null;
+  unit_published: string | null;
+  frequency: string;
+  status: "ok" | "unavailable" | "incompatible" | "pending";
+  notes: string | null;
+  update_date: string | null;
+  data_from: string | null;
+  data_to: string | null;
+  retrieved_at: string | null;
+  history: PeriodValue[];
+  latest: PeriodValue | null;
+  provenance: Provenance | null;
+  derived: {
+    mom?: HFPoint[]; yoy?: HFPoint[]; avg3m?: HFPoint[]; sum12m?: HFPoint[];
+    latest: { mom?: number | null; yoy?: number | null; avg3m?: number | null; sum12m?: number | null;
+              sum12m_yoy?: number | null; change_1y_pp?: number | null; year_ago?: number | null };
+  };
+}
+
+export interface HousingFinance {
+  configured: boolean;
+  available: boolean;
+  source: { name: string; citation: string; url: string; rules_url: string; retrieved_at: string | null;
+            last_error: string | null; transformations: string };
+  series: HFSeries[];
+  composition: { available: boolean; note?: string; period?: string; total?: number;
+                 shares?: { business: string; value: number; share: number }[] };
+  comparison: { available: boolean; note: string; base?: string;
+                series?: { id: string; label: string; source: string; points: HFPoint[]; yoy: HFPoint[] }[] };
+  unavailable: { indicator: string; reason: string }[];
+  fallback_rate: { name: string; description: string | null; history: PeriodValue[]; latest: PeriodValue;
+                   provenance: Provenance; note: string } | null;
+}
+
+/* ---- Live intelligence feed ---- */
+
+export type PubPrecision = "datetime" | "date" | "unknown";
+export type SourceState = "current" | "delayed" | "cached" | "unavailable" | "pending" | "not_configured" | "simulated";
+
+export interface NewsSource { id: string; name: string; state: SourceState; last_success_at: string | null; last_error: string | null; kind: string }
+
+export interface Article {
+  id: string;
+  headline: string;
+  summary: string | null;
+  publisher: string;
+  author: string | null;
+  url: string | null;
+  published_at: string | null;
+  published_precision: PubPrecision;
+  updated_at: string | null;
+  retrieved_at: string | null;
+  first_seen_at: string | null;
+  language: string | null;
+  topics: string[];
+  regions: string[];
+  instruments: { id: string; name: string }[];
+  indicators: { id: string; name: string }[];
+  companies: string[];
+  provider: string;
+  source_id: string;
+  source_tier: "primary" | "established" | "specialist" | "aggregator" | "unrated";
+  image_url: string | null;
+  role: "primary" | "follow_up" | "commentary" | "copy";
+  is_demo: boolean;
+  state: { saved: boolean; read: boolean; hidden: boolean; note: string };
+}
+
+export interface CoverageItem { id: string; headline: string; publisher: string; url: string | null; published_at: string | null; role: string }
+
+export interface Story extends Article {
+  score: number;
+  score_parts: Record<string, number>;
+  breaking: boolean;
+  story: { id: string; size: number; independent_publishers: string[]; coverage: CoverageItem[] };
+}
+
+export interface FeedResponse {
+  items: Story[];
+  total: number;
+  offset: number;
+  limit: number;
+  sort: "relevance" | "time";
+  window: { from: string; to: string };
+  facets: { topics: [string, number][]; regions: [string, number][]; publishers: [string, number][] };
+  sources: NewsSource[];
+  last_retrieved_at: string | null;
+  generated_at: string;
+  ranking: { weights: Record<string, number> };
+  topics: Record<string, string>;
+  regions: Record<string, string>;
+}
+
+export interface ArticleIntelligence {
+  method: string;
+  what_happened: { text: string; attributed_to: string; basis: "excerpt" | "headline" };
+  why_it_matters: { topic: string; label: string; text: string }[];
+  assets: { instruments: { id: string; name: string }[]; indicators: { id: string; name: string }[]; companies: string[] };
+  watch_next: { upcoming: { id: string; title: string; scheduled_at: string; is_demo: boolean }[];
+                latest_releases: { id: string; name: string; value: number; unit: string; period: string; frequency: string }[] };
+  verification: { original: { publisher: string; url: string | null; tier: string | null }; independent_publishers: string[];
+                  coverage: CoverageItem[] };
+  uncertainty: string[];
+}
+
+export interface ObservedMove {
+  instrument_id: string; name: string; status: "ok" | "unavailable"; text?: string; unit?: "pct" | "bp"; value?: number;
+  from?: { date: string; close: number }; to?: { date: string; close: number }; source_id?: string; quote_type?: string;
+}
+
+export interface ArticleDetail extends Article {
+  intelligence: ArticleIntelligence;
+  observed_moves: ObservedMove[];
+  legacy: { facts: Fact[]; interpretations: { text: string; attributed_to: string }[]; analysis: { text: string; method: string } | null };
+}
+
+export interface Briefing {
+  generated_at: string;
+  window: { from: string; to: string };
+  considered: number;
+  method: string;
+  sources: NewsSource[];
+  items: { id: string; headline: string; publisher: string; url: string | null; published_at: string; published_precision: PubPrecision;
+           score: number; theme: string; topics: string[]; what_happened: ArticleIntelligence["what_happened"];
+           why_it_matters: ArticleIntelligence["why_it_matters"]; related: ArticleIntelligence["assets"];
+           watch_next: ArticleIntelligence["watch_next"]; sources: { publisher: string; url: string | null }[] }[];
+}
+
+export interface NewsPrefs { followed_topics: string[]; followed_regions: string[]; default_sort: "relevance" | "time";
+                             context_level: "compact" | "standard" | "full"; prioritise_watchlist: boolean }
+export interface FeedView { id: number; name: string; filters: Record<string, string | boolean | number> }
+export type FeedParams = Record<string, string>;

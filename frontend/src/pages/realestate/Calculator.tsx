@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button, fieldClass, LoadingRows, Panel } from "@/components/ui";
 import { fmtCzk, fmtInt, fmtMonth, fmtNum } from "@/lib/format";
-import { useRealEstate } from "@/lib/hooks";
+import { useHousingFinance, useRealEstate } from "@/lib/hooks";
 import { analyse, drivers, sensitivity, validate, type InvestmentInputs } from "@/lib/investment";
 import { CategoryTag } from "./shared";
 
@@ -25,13 +25,20 @@ const FIELDS: { key: Key; label: string; unit: string; help: string }[] = [
 ];
 
 const ORIGIN_LABEL: Record<Origin["tag"], string> = {
-  listing: "From listing", official: "Official (CNB)", rental: "Rental analysis", assumption: "Default assumption", entered: "Entered",
+  listing: "From listing", official: "Official", rental: "Rental analysis", assumption: "Default assumption", entered: "Entered",
 };
 
 export function InvestmentCalculator() {
   const [params] = useSearchParams();
   const re = useRealEstate();
-  const mortgage = re.data?.mortgage_rate ?? null;
+  const hf = useHousingFinance();
+  // the ARAD rate on pure new loans fits a new purchase best; otherwise the all-new-business rate via the ECB
+  const mortgage = useMemo(() => {
+    const arad = hf.data?.series.find((s) => s.id === "CZ_HL_PURE_RATE" && s.latest)?.latest;
+    if (arad) return { value: arad.value, period: arad.period, label: "ČNB ARAD, pure new housing loans" };
+    const ecb = re.data?.mortgage_rate;
+    return ecb ? { value: ecb.value, period: ecb.period, label: "ČNB via ECB, all new housing loans" } : null;
+  }, [hf.data, re.data]);
   const fromRental = params.get("basis") === "rental";
 
   const initial = useMemo(() => {
@@ -48,7 +55,7 @@ export function InvestmentCalculator() {
       area: num("area") ? { tag: src } : { tag: "entered" },
       monthlyRent: num("rent") ? { tag: src, note: fromRental ? "median asking rent per m² × area" : undefined } : { tag: "entered" },
       downPaymentPct: { tag: "assumption" },
-      ratePct: mortgage ? { tag: "official", note: `average new mortgage rate, ${fmtMonth(mortgage.period)}` } : { tag: "assumption" },
+      ratePct: mortgage ? { tag: "official", note: `${mortgage.label}, average for ${fmtMonth(mortgage.period)}` } : { tag: "assumption" },
       termYears: { tag: "assumption" }, vacancyPct: { tag: "assumption" },
       maintenance: { tag: "assumption", note: price ? "0.5% of price a year" : undefined },
       insuranceOther: { tag: "assumption" }, purchaseCosts: { tag: "assumption" },
@@ -58,7 +65,7 @@ export function InvestmentCalculator() {
 
   const [key, setKey] = useState(0); // remount the form to reset it
   // wait for the official rate once, so a late answer never remounts the form over what the user typed
-  if (re.isLoading) return <Panel><LoadingRows rows={8} /></Panel>;
+  if (re.isLoading || hf.isLoading) return <Panel><LoadingRows rows={8} /></Panel>;
   return <CalculatorForm key={`${key}-${params.toString()}`} initial={initial} title={params.get("title")}
     offerId={params.get("offer")} onReset={() => setKey((k) => k + 1)} />;
 }

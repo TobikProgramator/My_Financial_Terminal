@@ -301,6 +301,7 @@ function MortgagePanel({ data }: { data: RealEstateOverview }) {
         ["Source", <>Czech National Bank MFI statistics via the ECB Data Portal <SourceBadge p={mr.provenance} className="ml-1" /></>],
         ["Range", range(mr.history, fmtMonth)],
       ]} />
+      <p className="border-t border-line px-3 py-1.5 text-[11px] text-muted">Lending volumes and the rate on pure new loans (ČNB ARAD): <Link to="/real-estate?view=finance" className="text-accent">Housing finance →</Link></p>
     </Panel>
   );
 }

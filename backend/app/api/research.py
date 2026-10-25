@@ -3,8 +3,9 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.config import Settings, get_settings
 from app.db import get_session
-from app.services import intelligence, macro, realestate
+from app.services import housing_finance, intelligence, macro, realestate
 
 router = APIRouter(tags=["research"])
 
@@ -44,6 +45,12 @@ def get_calendar(start: date | None = None, end: date | None = None, region: str
 @router.get("/real-estate/overview")
 def re_overview(session: Session = Depends(get_session)):
     return realestate.overview(session)
+
+
+@router.get("/real-estate/housing-finance")
+def re_housing_finance(session: Session = Depends(get_session), settings: Settings = Depends(get_settings)):
+    """ČNB ARAD new housing loans and derived figures, from storage (no upstream call)."""
+    return housing_finance.overview(session, settings)
 
 
 @router.get("/real-estate/regions/{region_id}")

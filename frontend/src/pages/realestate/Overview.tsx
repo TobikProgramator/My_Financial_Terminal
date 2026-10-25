@@ -2,7 +2,7 @@ import { Trash2 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button, EmptyState, LoadingRows, Panel, SourceBadge, Stat } from "@/components/ui";
 import { fmtCzk, fmtDate, fmtInt, fmtMonth, fmtNum, fmtPct, fmtQuarter } from "@/lib/format";
-import { useDeleteSavedProperty, useRealEstate, useRecentListings, useSavedProperties } from "@/lib/hooks";
+import { useDeleteSavedProperty, useHousingFinance, useRealEstate, useRecentListings, useSavedProperties } from "@/lib/hooks";
 import type { ListingQuery } from "@/lib/types";
 import { Results, searchHref } from "./PropertySearch";
 import { CategoryTag, DEFAULT_QUERY, describeQuery, ListingFilters, offerLabel } from "./shared";
@@ -11,6 +11,8 @@ import { CategoryTag, DEFAULT_QUERY, describeQuery, ListingFilters, offerLabel }
 export function Overview() {
   const navigate = useNavigate();
   const re = useRealEstate();
+  const hf = useHousingFinance();
+  const lending = hf.data?.series.find((s) => s.id === "CZ_HL_PURE_VOL" && s.latest);
   const recent = useRecentListings();
   const last = recent.data?.items[0];
   const n = re.data?.national;
@@ -37,6 +39,13 @@ export function Overview() {
                 sub={re.data.mortgage_rate ? fmtMonth(re.data.mortgage_rate.period) : "not available"} />
               <Stat label={`Price / income · ${n.price_to_income_year ?? ""}`} value={n.price_to_income !== null ? `${fmtNum(n.price_to_income, 1)} years` : "—"} />
             </dl>
+            {lending?.latest && (
+              <p className="border-t border-line px-3 py-1.5 text-[12px] text-ink-2">
+                New housing loans, pure new, {fmtMonth(lending.latest.period)}: <span className="num text-ink">{fmtInt(lending.latest.value)} {lending.unit}</span>
+                {lending.derived.latest.yoy != null && <> ({fmtPct(lending.derived.latest.yoy, 1)} on a year earlier)</>} · Source: ČNB ARAD ·{" "}
+                <Link to="/real-estate?view=finance" className="text-accent">Housing finance →</Link>
+              </p>
+            )}
             <div className="border-t border-line px-3 py-1.5"><SourceBadge p={re.data.provenance} /></div>
           </>
         )}

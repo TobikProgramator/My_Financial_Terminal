@@ -14,8 +14,10 @@ for flag in ("ENABLE_CNB_FX", "ENABLE_ECB", "ENABLE_TREASURY", "ENABLE_COINGECKO
              "ENABLE_PSE", "ENABLE_SEC"):
     os.environ[flag] = "false"
 os.environ["DEMO_DATA"] = "true"  # deterministic offline dataset for the suite; the app itself runs real-only
-os.environ["ALPHA_VANTAGE_API_KEY"] = ""
-os.environ["TWELVE_DATA_API_KEY"] = ""
+# provider credentials in backend/.env must never be used by the suite
+for key in ("ALPHA_VANTAGE_API_KEY", "TWELVE_DATA_API_KEY", "FINNHUB_API_KEY", "CNB_ARAD_API_KEY",
+            "REALITNI_PES_API_TOKEN"):
+    os.environ[key] = ""
 
 
 @pytest.fixture(scope="session")

@@ -11,6 +11,9 @@ from app import models as m
 from app.services.market import market_as_of, provenance, sources
 
 
+def _iso_or_none(d) -> str | None:
+    return d.isoformat() if d else None
+
 def _obs(session: Session, indicator_id: str) -> list[m.IndicatorObservation]:
     return list(session.scalars(select(m.IndicatorObservation)
                                 .where(m.IndicatorObservation.indicator_id == indicator_id)
@@ -50,7 +53,7 @@ def indicator_summary(session: Session, ind: m.Indicator, srcs: dict, history: b
         out["events"] = [event_dict(e, market_as_of(session)) for e in events]
         items = [n for n in session.scalars(select(m.NewsItem).order_by(m.NewsItem.published_at.desc()))
                  if ind.id in (n.related_indicators or [])]
-        out["news"] = [{"id": n.id, "headline": n.headline, "published_at": n.published_at.isoformat(),
+        out["news"] = [{"id": n.id, "headline": n.headline, "published_at": _iso_or_none(n.published_at),
                         "category": n.category} for n in items[:5]]
         # instruments that intelligence items or calendar events tie to this indicator, most-cited first
         counts: dict[str, int] = {}
@@ -70,6 +73,8 @@ def list_indicators(session: Session, region: str | None = None, category: str |
         stmt = stmt.where(m.Indicator.region.in_(region.split(",")))
     if category:
         stmt = stmt.where(m.Indicator.category.in_(category.split(",")))
+    else:  # housing-finance series have their own view (Real estate > Housing finance)
+        stmt = stmt.where(m.Indicator.category != "housing_finance")
     srcs = sources(session)
     order = {"policy": 0, "inflation": 1, "growth": 2, "labour": 3, "housing": 4}
     rows = sorted(session.scalars(stmt), key=lambda i: (order.get(i.category, 9), i.region, i.name))

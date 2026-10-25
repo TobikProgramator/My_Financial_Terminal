@@ -25,6 +25,9 @@ ASSET_CLASS_LABELS = {
 ASSET_CLASS_ORDER = list(ASSET_CLASS_LABELS)
 
 
+def _iso_or_none(d) -> str | None:
+    return d.isoformat() if d else None
+
 def _num(x: float | None, nd: int = 6) -> float | None:
     if x is None:
         return None
@@ -261,7 +264,8 @@ def macro_context(session: Session, inst: m.Instrument, news_rows: list, events:
         linked += list(n.related_indicators or [])
     linked += [e.indicator_id for e in events if e.indicator_id]
     ordered = list(dict.fromkeys(linked))
-    regional = [i.id for i in session.scalars(select(m.Indicator).where(m.Indicator.region == inst.region)
+    regional = [i.id for i in session.scalars(select(m.Indicator).where(m.Indicator.region == inst.region,
+                                                                        m.Indicator.category != "housing_finance")
                                               .order_by(m.Indicator.category, m.Indicator.name))]
     srcs = sources(session)
     out = []
@@ -339,7 +343,7 @@ def detail(session: Session, instrument_id: str) -> dict | None:
 
     news_rows = [n for n in session.scalars(select(m.NewsItem).order_by(m.NewsItem.published_at.desc()))
                  if inst.id in (n.related_instruments or [])]
-    base["news"] = [{"id": n.id, "headline": n.headline, "published_at": n.published_at.isoformat(),
+    base["news"] = [{"id": n.id, "headline": n.headline, "published_at": _iso_or_none(n.published_at),
                      "category": n.category, "source_label": n.source_label} for n in news_rows[:6]]
     events = [e for e in session.scalars(select(m.EconomicEvent).order_by(m.EconomicEvent.scheduled_at))
               if inst.id in (e.related_instruments or [])]

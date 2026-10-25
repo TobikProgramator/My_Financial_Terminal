@@ -21,6 +21,9 @@ from app.services.market import fundamentals, market_as_of, provenance, sources
 from app.services.series import cache
 
 
+def _iso_or_none(d) -> str | None:
+    return d.isoformat() if d else None
+
 def _fmt_pct(x: float, signed: bool = True) -> str:
     return f"{x * 100:+.1f}%" if signed else f"{x * 100:.1f}%"
 
@@ -209,11 +212,11 @@ def resolve_item_fact(session: Session, spec: dict, item_is_demo: bool) -> dict:
 
 def _item(session: Session, n: m.NewsItem, srcs: dict, full: bool) -> dict:
     out = {
-        "id": n.id, "headline": n.headline, "summary": n.summary, "published_at": n.published_at.isoformat(),
+        "id": n.id, "headline": n.headline, "summary": n.summary, "published_at": _iso_or_none(n.published_at),
         "category": n.category, "source_label": n.source_label, "url": n.url,
         "related_instruments": n.related_instruments or [], "related_indicators": n.related_indicators or [],
         "related_events": n.related_events or [],
-        "provenance": provenance(srcs.get(n.source_id), n.published_at.date()),
+        "provenance": provenance(srcs.get(n.source_id), n.published_at.date() if n.published_at else None),
     }
     if full:
         src = srcs.get(n.source_id)

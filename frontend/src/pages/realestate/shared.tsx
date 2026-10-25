@@ -104,6 +104,7 @@ export const CATEGORY: Record<string, { label: string; tip: string }> = {
   asking_rent: { label: "Asking · rent", tip: "Advertised monthly rents from listings; not signed leases" },
   index: { label: "Official index", tip: "Official price index, 2015 = 100" },
   official_rate: { label: "Official rate", tip: "Official interest-rate statistic" },
+  official_lending: { label: "Official lending", tip: "Official ČNB statistic of new loans (volumes), not listing data" },
   calculated: { label: "Calculated", tip: "Derived here from the inputs shown" },
   assumption: { label: "Assumption", tip: "Entered or editable by you" },
 };

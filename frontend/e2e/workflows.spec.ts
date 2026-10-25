@@ -96,7 +96,8 @@ test("intelligence separates observations, interpretation and analysis", async (
   await expect(d.getByText("Generated analysis")).toBeVisible();
   await expect(d.getByText(/CNB monetary-policy decision: actual 3.25%/)).toBeVisible();
   await expect(d.getByText(/no language model connected/)).toBeVisible();
-  await page.getByRole("radio", { name: "Crypto" }).click();
+  await page.getByRole("group", { name: "Topics" }).getByRole("button", { name: /^Cryptocurrency/ }).click();
+  await expect(page).toHaveURL(/topics=crypto/);
   await expect(page.getByText("Weekend crypto sell-off wipes out leveraged positions").first()).toBeVisible();
 });
 
@@ -242,4 +243,26 @@ test("real estate: investment calculator validates inputs and computes cash flow
   await expect(page.getByText("Sensitivity: mortgage rate")).toBeVisible();
   await page.getByLabel(/Purchase price/).fill("0");
   await expect(page.getByText("Enter a purchase price above zero")).toBeVisible();
+});
+
+test("real estate: housing finance explains the ARAD setup and shows nothing invented", async ({ page }) => {
+  await page.goto("/real-estate?view=finance");
+  await expect(page.getByText("ČNB ARAD is not connected")).toBeVisible();
+  await expect(page.getByText(/CNB_ARAD_API_KEY/)).toBeVisible();
+  await expect(page.getByText("Number of new housing loans")).toBeVisible();
+  await expect(page.getByText("Average loan size")).toBeVisible();
+});
+
+test("intelligence feed: search, save a story and find it under Saved", async ({ page }) => {
+  await page.goto("/intelligence");
+  await expect(page.getByRole("list", { name: "Stories" })).toBeVisible();
+  await page.getByLabel("Search headlines, excerpts and publishers").fill("crypto");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/q=crypto/);
+  const row = page.getByRole("list", { name: "Stories" }).getByRole("listitem").first();
+  await expect(row).toContainText(/crypto/i); // the searched list, not the one before the search
+  await row.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(row.getByRole("button", { name: "Unsave" })).toBeVisible();
+  await page.getByRole("radio", { name: "Saved" }).click();
+  await expect(page.getByRole("list", { name: "Stories" }).getByRole("listitem")).toHaveCount(1);
 });

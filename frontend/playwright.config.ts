@@ -22,7 +22,7 @@ export default defineConfig({
         "ENABLE_TREASURY=false ENABLE_COINGECKO=false ENABLE_EUROSTAT=false ENABLE_FRED=false ENABLE_LICENSED_INDICES=false ENABLE_PSE=false ENABLE_SEC=false DEMO_DATA=true TWELVE_DATA_API_KEY= " +
         "ENABLE_CNB_RATES=false ENABLE_BUNDESBANK=false ENABLE_CZSO=false ENABLE_PRESS=false ALPHA_VANTAGE_API_KEY= " +
         // never spend the developer's Realitní pes quota from tests
-        "REALITNI_PES_API_TOKEN= " +
+        "REALITNI_PES_API_TOKEN= CNB_ARAD_API_KEY= FINNHUB_API_KEY= NEWS_REFRESH_MINUTES=0 " +
         ".venv/bin/uvicorn app.main:app --port 8100",
       cwd: "../backend",
       url: "http://127.0.0.1:8100/api/health",

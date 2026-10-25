@@ -55,6 +55,21 @@
 * **Graceful degradation.** API unreachable → clear error with retry. Missing tour target → the tour card
   stays usable. Bad `localStorage` → defaults. Provider failure → last good data kept and the error logged.
 
+## Official series with metadata (ČNB ARAD)
+
+`providers/arad.py` is a scheduled provider that also returns `series_meta` (external id, official name, unit as
+published, ARAD update date, period range, status), stored in `series_metadata`. The pipeline builds it with what is
+already stored, so a refresh downloads observations only when ARAD reports a newer update. Observations live in
+`indicator_observations` (category `housing_finance`, kept out of the macro lists); derived figures are computed at
+read time in `services/housing_finance.py`.
+
+## News
+
+News providers return `NewsRecord`s with `news_mode="merge"`: the pipeline classifies them, upserts by stable id
+(keeping the first-seen time), skips a second copy of a URL from the same source, and applies the source's retention
+window (saved articles excepted). A separate loop polls news every `NEWS_REFRESH_MINUTES`; after a refresh, stored
+articles are re-classified and re-clustered. The feed API (`api/news.py`, `services/news_feed.py`) reads storage only.
+
 ## On-demand providers (property listings)
 
 Scheduled providers (`providers/*`, run by `ingestion/pipeline.py`) store normalised series. Realitní pes is different:

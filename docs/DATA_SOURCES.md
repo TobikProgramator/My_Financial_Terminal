@@ -52,7 +52,8 @@ and comparisons that mix the two say so.
 | CNB – repo rate | `providers/cnb.py` | CNB two-week repo rate since 1995, by effective date | End of day | Public text file. |
 | Deutsche Bundesbank | `providers/bundesbank.py` | German 10-year yield | End of day | Term-structure (Svensson) estimate at exactly 10 years: close to, not identical with, the benchmark Bund. Described as such in the app. |
 | Czech Statistical Office (ČSÚ) | `providers/czso.py` | Czech CPI, year on year; regional flat and house prices, flat price index and wages (see *Czech real estate*) | Periodic | DataStat API, preset `WCEN01T04`: **last 12 months only**, so the series covers only a year. |
-| Central-bank press releases | `providers/press.py` | ECB, Federal Reserve (monetary policy) and CNB press releases | Delayed (polled at refresh) | Official RSS feeds. Headline, short excerpt where provided, UTC timestamp and link only. No computed facts, interpretation or analysis. Linked to the issuer's currency-area instruments and indicators for navigation, never as a claim of market impact. |
+| Official releases | `providers/press.py` | ECB, Federal Reserve Board (all press releases), CNB, Czech Statistical Office (quick information, EN), European Commission press corner, ESMA, U.S. SEC | Delayed (polled every `NEWS_REFRESH_MINUTES`) | Official RSS feeds, each verified. Headline, the feed's excerpt, publication time (UTC) and link only. ČSÚ items carry only a release day: stored with precision "date", no time invented. Eurostat's news RSS stopped in 2021 and is not used. |
+| Finnhub (key) | `providers/finnhub.py` | Market news (general, forex, crypto, merger) and company news for US stocks on watchlists | Delayed (polled) | `X-Finnhub-Token` header; incremental via `minId`. Personal-use plans; no redistribution; deleted after `FINNHUB_RETENTION_DAYS` (14) and entirely when the key is removed. Headline, provider summary, link, image URL (not downloaded). |
 | Twelve Data (key) | `providers/twelvedata.py` | AAPL, MSFT, NVDA, AMZN, GOOGL, TSLA, JPM, XOM, SPY, QQQ, TLT, EEM | End of day, refreshed daily | Needs `TWELVE_DATA_API_KEY` (free: 800 requests/day, 8/minute). Split-adjusted by the provider; the first run loads full history, later runs fetch 30 sessions and merge. Symbols the plan refuses, or quoted in the wrong currency, are logged and skipped. European listings (Xetra, Euronext) need a paid plan and are not requested. With this key set, Alpha Vantage is not used. Verified with Twelve Data's `demo` key (AAPL). |
 | Alpha Vantage (key) | `providers/alphavantage.py` | Fallback prices for the same US stocks/ETFs when no Twelve Data key is set | End of day | Free tier (verified with a real key): `outputsize=full` and `OVERVIEW` are **premium**, so only the last 100 sessions are available (merged, history accumulates) and no fundamentals. Prices are split-adjusted by the adapter from `SPLITS`; a symbol without split data is skipped, not stored unadjusted. 25 requests/day, 2 per instrument, tracked in `data/alphavantage_usage.json`. |
 | SEC EDGAR (XBRL company facts) | `providers/sec.py` | Fundamentals for AAPL, MSFT, NVDA, AMZN, GOOGL, TSLA, JPM, XOM: diluted EPS (TTM), shares outstanding, revenue (TTM), net margin, revenue growth (latest quarter y/y), dividends per share (TTM) | Periodic (as filed) | No key; identifies itself in the User-Agent as the SEC requires. TTM = last fiscal year + current YTD − prior-year YTD (any fiscal calendar; EPS approximate). Shares: cover-page figure, or balance-sheet figure when not tagged (Alphabet), summed across classes. A missing dividend tag is shown as unknown, never zero. Attached only to stocks whose price is real, so a ratio never mixes sources. |
@@ -81,7 +82,7 @@ are published weeks after the period; policy rates: since the source last confir
 | GBP/USD, USD/CHF | Removed | Can be added from ECB reference rates (same adapter pattern). |
 | Czech 10-year yield, Czech mortgage rates | Removed | CNB ARAD (API key). The ECB publishes only a monthly convergence yield, which does not fit a daily instrument. |
 | Economic calendar (release dates, consensus) | Not shown (the Calendar page shows macro indicators only) | Release dates: FRED API (free key) or the agencies' release calendars. **Consensus forecasts are proprietary** everywhere. |
-| News beyond central banks | Not shown | A licensed news API. |
+| Full article text, licensed newswires | Not stored | Only headlines, excerpts and links are kept; full text would need publisher rights. |
 | Official Czech rents and rental yields | Not available | No official regional series; asking rents come from Realitní pes (below). |
 | AI analysis | Not connected | An LLM provider. Template text is labelled with its method and never presented as AI. |
 
@@ -135,6 +136,20 @@ The data model (`news_items.facts`, `interpretations`, `analysis_method`) alread
 | Official rent per m², rental yield | Not available | No official regional rent series (ČSÚ: national CPI rent index only). The Rental analysis yield is an estimate from asking prices, labelled as such. |
 | History of asking prices by area | Not built | Realitní pes keeps history only on paid plans; this app does not build its own from repeated snapshots. Per-listing price history comes from the provider's detail endpoint. |
 
+### ČNB ARAD (housing finance, scheduled)
+
+| | |
+|---|---|
+| Adapter | `providers/arad.py`; derived figures in `services/housing_finance.py`; `GET /api/real-estate/housing-finance` (reads storage only) |
+| API | ARAD-REST-API v1.4 (`https://www.cnb.cz/aradb/api/v1`, specification PDF linked from the ARAD docs): `/updates`, `/indicators`, `/data`. Semicolon-separated text in Windows-1250; periods `YYYYMMDD`; `decimal_separator=point` requested. |
+| Auth | `CNB_ARAD_API_KEY`, sent as the `api_key` **query parameter** (the only documented method). Every URL is redacted in errors and logs; the key never reaches the browser. |
+| Load | Each refresh makes one `/updates` call for all six series; `/indicators` and one `/data` call follow only when ARAD reports a newer update or a series has no data yet. Full history from 2003 is a few kB per series. |
+| Series (to be confirmed against ARAD metadata at first retrieval) | Households incl. NPISH, loans for house purchase, CZK, banks incl. building societies, new business, monthly. Volume (CZK millions as published): `SMIRNOOBUVMOBJ305CZK011111` all new business, `…013111` pure new loans incl. top-ups, `…012111` refinancing, `…014111` other new agreements. Average agreed rate (% p.a.): `SMIRNOOBUVMIRS305CZK011111` all new business, `…013111` pure new loans. `…013111` and `…014111` are documented in third-party listings of ARAD; `…011111` and `…012111` follow ARAD's coding of the same table. The adapter checks every code in `/indicators` (exists, monthly, CZK or %) and marks a mismatch as unavailable or incompatible; nothing is substituted. |
+| Not available | Number of new housing loans and therefore average loan size: not in ARAD's interest-rate statistics. Bank-association counts (Hypomonitor) use a different survey and are not mixed in. |
+| Derived here | Month-on-month and year-on-year change (only against the exact earlier month, never from zero), 3-month average and 12-month total (only over complete consecutive months), category shares (only when the parts add up to the total within 1%), quarterly lending rebased against ČSÚ and Eurostat price indices. |
+| Attribution | "Source: ČNB ARAD" with a link to ARAD on every panel; transformations are stated, per the [ARAD data use rules](https://www.cnb.cz/arad/docs/en/guide/rules.html). |
+| Without a key | The view explains the setup and shows the same CNB new-mortgage-rate statistic redistributed by the ECB, labelled as such. |
+
 ### Realitní pes (property listings, on demand)
 
 | | |
@@ -147,6 +162,18 @@ The data model (`news_items.facts`, `interpretations`, `analysis_method`) alread
 | Freshness | CURRENT (fetched for this request), CACHED (reused), STALE (older than 72 h), UNAVAILABLE (error, no cached answer). When the provider fails, the last cached answer is served with the reason. |
 | Images | The API returns none. |
 | Terms | The provider's terms (VOP, 30 Sep 2025) do not address API data reuse, caching or redistribution; clause 3.2 forbids letting third parties use your account. Treat a deployment with a personal token as personal use; ask the provider before exposing it to others or storing listings long term. Only bookmarks (a few fields as saved) are stored, plus the response cache. |
+
+### Intelligence feed processing
+
+* **Classification** (`services/news_classify.py`): deterministic keyword rules plus each feed's own labels; topics
+  (12), regions, linked instruments (provider tickers and name aliases) and indicators, source tier. No AI service.
+* **Stories** (`services/news_cluster.py`): same canonical URL, near-identical headlines, or similar headlines that
+  share a named company/instrument within 48 h. Copies (same URL, aggregators, identical excerpt) never count as
+  independent coverage; sharing a company alone never merges stories.
+* **Ranking** (`services/news_rank.py`): documented weighted score (recency with an 18 h half-life, importance,
+  source tier, market link, user relevance, event proximity, independent corroboration, novelty), shown per story.
+* **Analysis**: rule-based from the headline and excerpt only, labelled as platform analysis and never attributed
+  to the publisher. Observed price changes are shown over a stated period, never as a cause.
 
 ## Integration principles
 

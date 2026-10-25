@@ -39,6 +39,14 @@ class Settings(BaseSettings):
     # With this set, Alpha Vantage is used only for company fundamentals.
     twelve_data_api_key: str = ""
     alpha_vantage_daily_limit: int = 25
+    # Finnhub market and company news (https://finnhub.io): personal-use plans; key sent as X-Finnhub-Token header.
+    finnhub_api_key: str = ""
+    finnhub_retention_days: int = 14
+    # News sources are polled this often while the API runs (official feeds and Finnhub); 0 turns it off.
+    news_refresh_minutes: float = 15.0
+    # ČNB ARAD time series (new housing loans): free key from an ARAD account. Sent as the api_key query
+    # parameter (the only method ARAD documents) and redacted from every log and error.
+    cnb_arad_api_key: str = ""
     # Czech property listings (asking prices), on demand only: https://realitni-pes.cz/docs/api. Server-side.
     realitni_pes_api_token: str = ""
     realitni_pes_base_url: str = "https://api.realitni-pes.cz"

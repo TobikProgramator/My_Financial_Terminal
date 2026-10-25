@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app import models as m
 from app.config import Settings, get_settings
 from app.providers.alphavantage import AlphaVantageProvider
+from app.providers.arad import ARADProvider
 from app.providers.base import Provider
 from app.providers.bundesbank import BundesbankProvider
 from app.providers.cnb import CNBFxProvider, CNBRatesProvider
@@ -19,9 +20,15 @@ from app.providers.coingecko import CoinGeckoProvider
 from app.providers.czso import CZSOHousingProvider, CZSOProvider
 from app.providers.ecb import ECBProvider
 from app.providers.eurostat import EurostatProvider
+from app.providers.finnhub import FinnhubNewsProvider
 from app.providers.fred import FredEnergyProvider, FredIndicesProvider, FredMacroProvider
 from app.providers.indices import NikkeiProvider, StoxxProvider
-from app.providers.press import PressReleaseProvider
+from app.providers.press import (
+    CZSOReleaseProvider,
+    EURegulatorReleaseProvider,
+    PressReleaseProvider,
+    SECReleaseProvider,
+)
 from app.providers.pse import PSEProvider
 from app.providers.sec import SECFundamentalsProvider
 from app.providers.treasury import TreasuryProvider
@@ -44,9 +51,14 @@ PROVIDER_CLASSES: list[tuple[type[Provider], str]] = [
     (CZSOProvider, "enable_czso"),
     (CZSOHousingProvider, "enable_czso"),
     (PressReleaseProvider, "enable_press"),
+    (CZSOReleaseProvider, "enable_press"),
+    (EURegulatorReleaseProvider, "enable_press"),
+    (SECReleaseProvider, "enable_press"),
+    (FinnhubNewsProvider, "finnhub_api_key"),
     (TwelveDataProvider, "twelve_data_api_key"),
     (SECFundamentalsProvider, "enable_sec"),
     (AlphaVantageProvider, "alpha_vantage_api_key"),
+    (ARADProvider, "cnb_arad_api_key"),
 ]
 
 

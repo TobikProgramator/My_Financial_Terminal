@@ -96,7 +96,7 @@ class NewsRecord:
     id: str
     headline: str
     summary: str
-    published_at: datetime
+    published_at: datetime | None  # UTC; None only with published_precision "unknown"
     category: str
     source_label: str
     url: str | None = None
@@ -107,6 +107,21 @@ class NewsRecord:
     interpretations: list[dict] = field(default_factory=list)
     analysis: str | None = None
     analysis_method: str | None = None
+    # live-news metadata (None/empty when the provider does not supply it; never guessed)
+    published_precision: str = "datetime"  # datetime | date | unknown
+    author: str | None = None
+    updated_at: datetime | None = None
+    language: str | None = None
+    topics: list[str] = field(default_factory=list)
+    regions: list[str] = field(default_factory=list)
+    companies: list[str] = field(default_factory=list)
+    provider: str | None = None
+    external_id: str | None = None
+    canonical_url: str | None = None
+    image_url: str | None = None
+    source_tier: str | None = None
+    #: provider-side labels (feed category, Finnhub category) used by the classifier; not stored
+    hints: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -141,6 +156,8 @@ class ProviderBundle:
     news: list[NewsRecord] = field(default_factory=list)
     regions: list[RegionRecord] = field(default_factory=list)
     re_series: list[ReSeriesRecord] = field(default_factory=list)
+    #: official metadata of external series (identifier, name, unit, update date); app.providers.arad
+    series_meta: list = field(default_factory=list)
     #: instrument id -> profile fields to merge (e.g. fundamentals from a real source). Keys listed in
     #: ``profile_removals`` are deleted first, so simulated values never survive next to real ones.
     profile_updates: dict[str, dict] = field(default_factory=dict)
@@ -152,6 +169,10 @@ class ProviderBundle:
     bars_mode: str = "replace"
     #: Remarks for the ingestion log, e.g. instruments a source skipped and why.
     notes: list[str] = field(default_factory=list)
+    #: "replace": news is this source's complete set (demo). "merge": upsert by id, keep earlier items, and
+    #: delete this source's items older than ``news_retention_days`` (unless a user saved them).
+    news_mode: str = "replace"
+    news_retention_days: int | None = None
 
 
 class ProviderError(RuntimeError):

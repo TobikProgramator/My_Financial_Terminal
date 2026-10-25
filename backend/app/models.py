@@ -131,16 +131,23 @@ class EconomicEvent(Base):
 
 
 class NewsItem(Base):
+    """A news article or official release, normalised across providers.
+
+    ``published_at`` is the publisher's own time (UTC); ``published_precision`` says how much of it is known
+    ("datetime", "date" when the source gives only a day, "unknown" when it gives none, in which case
+    ``published_at`` is NULL). ``retrieved_at`` is when this application last fetched it.
+    """
+
     __tablename__ = "news_items"
 
     id: Mapped[str] = mapped_column(String(48), primary_key=True)
-    headline: Mapped[str] = mapped_column(String(200))
+    headline: Mapped[str] = mapped_column(String(300))
     summary: Mapped[str] = mapped_column(Text)
-    published_at: Mapped[datetime] = mapped_column(DateTime, index=True)
-    # macro | equities | crypto | commodities | fx | rates | real_estate
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    # macro | equities | crypto | commodities | fx | rates | real_estate (legacy single category)
     category: Mapped[str] = mapped_column(String(16))
-    source_label: Mapped[str] = mapped_column(String(120))
-    url: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_label: Mapped[str] = mapped_column(String(120))  # publisher
+    url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     related_instruments: Mapped[list] = mapped_column(JSON, default=list)
     related_indicators: Mapped[list] = mapped_column(JSON, default=list)
     related_events: Mapped[list] = mapped_column(JSON, default=list)
@@ -152,6 +159,23 @@ class NewsItem(Base):
     analysis: Mapped[str | None] = mapped_column(Text, nullable=True)
     analysis_method: Mapped[str | None] = mapped_column(String(64), nullable=True)
     source_id: Mapped[str] = mapped_column(ForeignKey("data_sources.id"))
+    # normalised article metadata (live news); NULL when the provider does not supply it
+    published_precision: Mapped[str] = mapped_column(String(8), default="datetime")
+    author: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # publisher's update time
+    retrieved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # our last fetch
+    first_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # our first fetch
+    language: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    topics: Mapped[list] = mapped_column(JSON, default=list)
+    regions: Mapped[list] = mapped_column(JSON, default=list)
+    companies: Mapped[list] = mapped_column(JSON, default=list)  # as named by the provider (tickers, names)
+    provider: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    external_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    canonical_url: Mapped[str | None] = mapped_column(String(1000), nullable=True, index=True)
+    image_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    source_tier: Mapped[str | None] = mapped_column(String(16), nullable=True)  # primary | established | specialist
+    cluster_id: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True)
+    story_role: Mapped[str | None] = mapped_column(String(16), nullable=True)  # primary | follow_up | commentary | copy
 
 
 class RealEstateRegion(Base):
@@ -388,3 +412,66 @@ class SavedProperty(Base):
     saved_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     user: Mapped[User | None] = relationship(back_populates="saved_properties")
+
+
+class SeriesMetadata(Base):
+    """Official metadata of an indicator that mirrors an external series (e.g. a ČNB ARAD indicator)."""
+
+    __tablename__ = "series_metadata"
+
+    indicator_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    source_id: Mapped[str] = mapped_column(ForeignKey("data_sources.id"))
+    external_id: Mapped[str] = mapped_column(String(64))
+    official_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    unit: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    unit_multiplier: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    frequency: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    update_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # published by the source
+    data_from: Mapped[date | None] = mapped_column(Date, nullable=True)
+    data_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="ok")  # ok | unavailable | incompatible
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # our last retrieval
+
+
+class ArticleState(Base):
+    """A user's own marks on an article: saved, read, hidden, note. Guests share user_id NULL."""
+
+    __tablename__ = "article_states"
+    __table_args__ = (UniqueConstraint("user_id", "article_id", name="uq_article_state"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    article_id: Mapped[str] = mapped_column(ForeignKey("news_items.id", ondelete="CASCADE"), index=True)
+    saved: Mapped[bool] = mapped_column(Boolean, default=False)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class NewsPreferences(Base):
+    """Feed preferences: followed topics and regions, default sort, amount of context shown."""
+
+    __tablename__ = "news_preferences"
+    __table_args__ = (UniqueConstraint("user_id", name="uq_news_preferences"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    followed_topics: Mapped[list] = mapped_column(JSON, default=list)
+    followed_regions: Mapped[list] = mapped_column(JSON, default=list)
+    default_sort: Mapped[str] = mapped_column(String(16), default="relevance")
+    context_level: Mapped[str] = mapped_column(String(16), default="standard")  # compact | standard | full
+    prioritise_watchlist: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class SavedFeed(Base):
+    """A named set of feed filters."""
+
+    __tablename__ = "saved_feeds"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    filters: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

@@ -2,8 +2,8 @@ import { Calculator } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { EmptyState, fieldClass, LoadingRows, Panel, Stat } from "@/components/ui";
-import { fmtCzk, fmtInt, fmtNum } from "@/lib/format";
-import { useRentalAnalysis } from "@/lib/hooks";
+import { fmtCzk, fmtInt, fmtMonth, fmtNum } from "@/lib/format";
+import { useHousingFinance, useRentalAnalysis } from "@/lib/hooks";
 import type { ListingQuery, ListingSearch } from "@/lib/types";
 import { CategoryTag, describeQuery, Histogram, ListingError, ListingFilters, ListingSource } from "./shared";
 
@@ -24,6 +24,8 @@ export function RentalAnalysis() {
     setParams(n);
   };
   const [area, setArea] = useState("60");
+  const hf = useHousingFinance();
+  const rate = hf.data?.series.find((s) => s.id === "CZ_HL_PURE_RATE" && s.latest)?.latest ?? null;
 
   return (
     <div className="space-y-3">
@@ -62,6 +64,10 @@ export function RentalAnalysis() {
                       <Stat label="Median asking price" value={`${fmtInt(e.sale_price_per_m2_median)} CZK/m²`} sub={`${e.sale_sample} sale listings with an area`} />
                     </dl>
                     <p className="text-[12px] text-muted">{e.method}</p>
+                    {rate && (
+                      <p className="text-[12px] text-ink-2">For context: the average rate on new housing loans was {fmtNum(rate.value, 2)}% in {fmtMonth(rate.period)} (Source: ČNB ARAD).
+                        A gross yield below the borrowing rate means rent alone does not cover the interest on a fully financed purchase.</p>
+                    )}
                     <p className="text-[12px] text-ink-2">A high gross yield is not by itself a good investment: vacancy, running costs, financing, taxes and the condition of the property all come off it. Use the calculator for a fuller picture.</p>
                     <div className="flex flex-wrap items-end gap-2 border-t border-line pt-3">
                       <label className="flex flex-col gap-1 text-[11px] font-medium tracking-wider text-muted uppercase">Flat size for the calculator (m²)
