@@ -4,9 +4,15 @@ import { Button, Panel, Segmented, Select } from "@/components/ui";
 import { GoogleIcon } from "@/features/auth/GoogleIcon";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useCurrency, type DisplayCurrency } from "@/features/currency/CurrencyContext";
+import { useTheme, type Theme } from "@/features/theme/ThemeContext";
 import { fmtDate } from "@/lib/format";
 import { useAccount } from "@/lib/hooks";
 import type { UserPreferences } from "@/lib/types";
+
+const THEMES = [
+  { value: "dark", label: "Dark" },
+  { value: "light", label: "Light" },
+] as const;
 
 const CURRENCIES: DisplayCurrency[] = ["CZK", "EUR", "USD"];
 const REGIONS = ["Czechia", "Europe", "Global"] as const;
@@ -34,6 +40,7 @@ const LANDING_PAGES = [
 export function AccountPage() {
   const { user, preferences, isAuthenticated, isLoading: authLoading, signOut, updatePreferences, deleteAccount, exportData, openLoginModal } = useAuth();
   const { currency, setCurrency } = useCurrency();
+  const { theme, setTheme } = useTheme();
   const { data: accountData } = useAccount();
 
   const [savingPref, setSavingPref] = useState(false);
@@ -128,7 +135,7 @@ export function AccountPage() {
                 className="size-12 rounded-full border border-line-strong object-cover shrink-0"
               />
             ) : (
-              <div className="flex size-12 items-center justify-center rounded-full border border-line-strong bg-panel-2 font-mono text-[15px] font-semibold text-accent shrink-0">
+              <div className="flex size-12 items-center justify-center rounded-full border border-line-strong bg-panel-2 text-[15px] font-semibold text-accent shrink-0">
                 {initials}
               </div>
             )}
@@ -179,6 +186,22 @@ export function AccountPage() {
         }
       >
         <div className="divide-y divide-line text-[13px]">
+          {/* Terminal Theme */}
+          <div className="p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span className="font-medium text-ink block">Theme</span>
+              <span className="text-[12px] text-muted">
+                Switch between Dark Terminal and Eye-Friendly Soft Light Mode
+              </span>
+            </div>
+            <Segmented
+              label="Terminal theme"
+              value={theme}
+              onChange={(v) => setTheme(v as Theme)}
+              options={THEMES}
+            />
+          </div>
+
           {/* Display Currency */}
           <div className="p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -266,9 +289,9 @@ export function AccountPage() {
         <div className="p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3 text-[12px]">
             <span className="text-ink-2">
-              Cloud Storage: <strong className="text-ink font-mono">{counts.watchlists}</strong> watchlists ·{" "}
-              <strong className="text-ink font-mono">{counts.comparisons}</strong> comparisons ·{" "}
-              <strong className="text-ink font-mono">{counts.notes}</strong> notes
+              Cloud Storage: <strong className="text-ink num font-semibold">{counts.watchlists}</strong> watchlists ·{" "}
+              <strong className="text-ink num font-semibold">{counts.comparisons}</strong> comparisons ·{" "}
+              <strong className="text-ink num font-semibold">{counts.notes}</strong> notes
             </span>
             <div className="flex items-center gap-2">
               <Button

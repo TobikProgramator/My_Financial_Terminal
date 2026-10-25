@@ -723,3 +723,21 @@ export interface NewsPrefs { followed_topics: string[]; followed_regions: string
                              context_level: "compact" | "standard" | "full"; prioritise_watchlist: boolean }
 export interface FeedView { id: number; name: string; filters: Record<string, string | boolean | number> }
 export type FeedParams = Record<string, string>;
+
+/** A user drawing on an instrument chart, anchored to (unix time, price in the quote units). */
+export type DrawingType =
+  | "trend" | "ray" | "extended" | "hline" | "vline" | "channel"
+  | "rect" | "ellipse" | "brush"
+  | "text" | "callout" | "arrow" | "emoji"
+  | "price_range" | "date_range" | "date_price_range";
+export interface Anchor { t: number; p: number }
+export type Dash = "solid" | "dashed" | "dotted";
+export interface DrawingStyle { color: string; width: 1 | 2 | 3 | 4; dash: Dash; fill: number; font_size: number }
+export interface Drawing {
+  id: string; type: DrawingType; points: Anchor[]; style: DrawingStyle; text: string; emoji: string;
+  visible: boolean; locked: boolean; interval: "D" | "W" | "M";
+}
+export interface ChartLayout {
+  instrument_id: string; drawings: Drawing[]; settings: { drawings_hidden: boolean }; revision: number;
+  updated_at: string | null;
+}

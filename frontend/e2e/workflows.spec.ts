@@ -89,13 +89,16 @@ test("add to watchlist from an asset page persists", async ({ page }) => {
 
 test("intelligence separates observations, interpretation and analysis", async ({ page }) => {
   await page.goto("/intelligence?item=n-cnb-cut");
-  const d = page.locator("[data-tour=intel-detail]");
-  await expect(d.getByText("Czech National Bank cuts repo rate by 25 bp")).toBeVisible();
+  const d = page.getByRole("dialog", { name: "Article intelligence detail" });
+  await expect(d.getByRole("heading", { name: "Czech National Bank cuts repo rate by 25 bp" })).toBeVisible();
   await expect(d.getByText("Observations", { exact: true })).toBeVisible();
   await expect(d.getByText("Interpretation", { exact: true })).toBeVisible();
   await expect(d.getByText("Generated analysis")).toBeVisible();
   await expect(d.getByText(/CNB monetary-policy decision: actual 3.25%/)).toBeVisible();
   await expect(d.getByText(/no language model connected/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(d).toHaveCount(0);
+  await expect(page).not.toHaveURL(/item=/);
   await page.getByRole("group", { name: "Topics" }).getByRole("button", { name: /^Cryptocurrency/ }).click();
   await expect(page).toHaveURL(/topics=crypto/);
   await expect(page.getByText("Weekend crypto sell-off wipes out leveraged positions").first()).toBeVisible();
@@ -237,8 +240,8 @@ test("real estate: investment calculator validates inputs and computes cash flow
   await expect(page.getByText("Complete the highlighted inputs to see results.")).toBeVisible();
   await page.getByLabel(/Expected monthly rent/).fill("22000");
   await page.getByLabel(/Mortgage rate/).fill("4.9");
-  const yieldRow = page.locator("div", { has: page.getByText("Gross rental yield", { exact: true }) }).last();
-  await expect(yieldRow).toContainText("4.40%"); // 22,000 x 12 / 6,000,000
+  const results = page.getByRole("definition").filter({ hasText: "4.40%" });  // gross yield: 22,000 x 12 / 6,000,000
+  await expect(results.first()).toBeVisible();
   await expect(page.getByText("100,000 CZK/m²")).toBeVisible();
   await expect(page.getByText("Sensitivity: mortgage rate")).toBeVisible();
   await page.getByLabel(/Purchase price/).fill("0");
@@ -265,4 +268,68 @@ test("intelligence feed: search, save a story and find it under Saved", async ({
   await expect(row.getByRole("button", { name: "Unsave" })).toBeVisible();
   await page.getByRole("radio", { name: "Saved" }).click();
   await expect(page.getByRole("list", { name: "Stories" }).getByRole("listitem")).toHaveCount(1);
+});
+
+test("chart workspace: expand, draw, annotate, edit, persist and return", async ({ page }) => {
+  await page.goto("/asset/XAU");
+  await page.getByRole("radio", { name: "3M" }).click();
+  await page.getByRole("button", { name: "Expand chart and open drawing tools" }).click();
+  await expect(page).toHaveURL(/chart=expanded/);
+  const workspace = page.getByRole("dialog", { name: /Chart workspace/ });
+  await expect(workspace.getByRole("toolbar", { name: "Drawing tools" })).toBeVisible();
+  // the range chosen before expanding is kept
+  await expect(workspace.getByRole("radio", { name: "3M" })).toHaveAttribute("aria-checked", "true");
+
+  const box = (await workspace.getByRole("img", { name: "Price history chart" }).boundingBox())!;
+  const at = (fx: number, fy: number) => [box.x + box.width * fx, box.y + box.height * fy] as const;
+
+  // trend line by dragging
+  await workspace.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.mouse.move(...at(0.2, 0.6));
+  await page.mouse.down();
+  await page.mouse.move(...at(0.45, 0.35), { steps: 6 });
+  await page.mouse.up();
+  await expect(workspace.getByRole("toolbar", { name: "Trend line properties" })).toBeVisible();
+
+  // a text note placed on the chart
+  await page.keyboard.press("Escape");
+  await workspace.getByRole("button", { name: "Annotations tools" }).click();
+  await page.getByRole("menuitemradio", { name: /^Text note/ }).click();
+  await page.mouse.click(...at(0.6, 0.3));
+  await page.getByLabel("Note text").fill("Watch this support level");
+  await page.keyboard.press("Enter");
+  await expect(workspace.getByRole("toolbar", { name: "Text note properties" })).toBeVisible();
+
+  // an emoji marker from the picker
+  await page.keyboard.press("Escape");
+  await workspace.getByRole("button", { name: "Annotations tools" }).click();
+  await page.getByRole("menuitemradio", { name: /^target price/ }).click();
+  await page.mouse.click(...at(0.7, 0.7));
+  await expect(workspace.getByRole("toolbar", { name: "Marker properties" })).toBeVisible();
+
+  // edit: change the marker's size, then delete it and undo the deletion
+  await workspace.getByLabel("Marker size").selectOption("28");
+  await page.keyboard.press("Delete");
+  await expect(workspace.getByRole("toolbar", { name: "Marker properties" })).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+KeyZ");
+  await workspace.getByRole("button", { name: /Drawings on this chart/ }).click();
+  const list = page.getByRole("menu", { name: /Drawings \(3\)/ });
+  await expect(list.getByText("Watch this support level")).toBeVisible();
+  await expect(list.getByText(/Marker/)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await expect(workspace.getByText("Saved")).toBeVisible();
+  const saved = await page.evaluate(async () => (await fetch("/api/workspace/charts/XAU")).json());
+  expect(saved.drawings.map((d: { type: string }) => d.type)).toEqual(["trend", "text", "emoji"]);
+  expect(saved.drawings[2].style.font_size).toBe(28);
+
+  // reopening the chart restores the drawings; Escape returns to the page layout
+  await page.reload();
+  await expect(page.getByRole("dialog", { name: /Chart workspace/ })).toBeVisible();
+  await page.getByRole("dialog", { name: /Chart workspace/ }).getByRole("button", { name: /Drawings on this chart \(3\)/ }).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/chart=expanded/);
+  await expect(page.getByRole("dialog", { name: /Chart workspace/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Expand chart and open drawing tools" })).toBeFocused();
 });

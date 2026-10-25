@@ -277,7 +277,7 @@ def export_user_data(
     user: m.User = Depends(auth.get_current_user),
     session: Session = Depends(get_session),
 ):
-    """Export all user-owned data (profile, preferences, watchlists, comparisons, notes)."""
+    """Export all user-owned data (profile, preferences, watchlists, comparisons, notes, chart drawings)."""
     watchlists = session.scalars(
         select(m.Watchlist).where(m.Watchlist.user_id == user.id).order_by(m.Watchlist.position)
     ).all()
@@ -328,6 +328,20 @@ def export_user_data(
         for n in notes
     ]
 
+    layouts = session.scalars(
+        select(m.ChartLayout).where(m.ChartLayout.user_id == user.id).order_by(m.ChartLayout.instrument_id)
+    ).all()
+    layouts_export = [
+        {
+            "instrument_id": c.instrument_id,
+            "drawings": c.drawings or [],
+            "settings": c.settings or {},
+            "revision": c.revision,
+            "updated_at": c.updated_at.isoformat() if c.updated_at else None,
+        }
+        for c in layouts
+    ]
+
     return {
         "version": "1.0",
         "exported_at": auth.utcnow().isoformat(),
@@ -336,6 +350,7 @@ def export_user_data(
         "watchlists": wl_export,
         "saved_comparisons": comp_export,
         "research_notes": notes_export,
+        "chart_layouts": layouts_export,
     }
 
 

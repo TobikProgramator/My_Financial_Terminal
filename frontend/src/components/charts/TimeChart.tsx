@@ -3,7 +3,8 @@ import {
 } from "lightweight-charts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtDate } from "@/lib/format";
-import { baseOptions, CHART_COLORS } from "./theme";
+import { useTheme } from "@/features/theme/ThemeContext";
+import { baseOptions, getChartColors } from "./theme";
 
 export interface TimeSeriesInput {
   id: string;
@@ -30,6 +31,8 @@ export function TimeChart({
   ariaLabel: string;
   legend?: boolean;
 }) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const ref = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const [hoverTime, setHoverTime] = useState<string | null>(null);
@@ -43,7 +46,8 @@ export function TimeChart({
 
   useEffect(() => {
     if (!ref.current) return;
-    const chart = createChart(ref.current, baseOptions());
+    const chart = createChart(ref.current, baseOptions(isLight));
+    const chartColors = getChartColors(isLight);
     chartRef.current = chart;
     series.forEach((s, idx) => {
       const dim = emphasis && emphasis !== s.id;
@@ -55,13 +59,13 @@ export function TimeChart({
         lastValueVisible: !dim,
         priceLineVisible: false,
         crosshairMarkerRadius: 4,
-        crosshairMarkerBorderColor: CHART_COLORS.surface,
+        crosshairMarkerBorderColor: chartColors.surface,
         crosshairMarkerBorderWidth: 2,
         title: "",
       });
       line.setData(s.points.filter((p) => p.v !== null).map((p) => ({ time: toTime(p.t), value: p.v as number })));
       if (idx === 0 && baseline !== undefined) {
-        line.createPriceLine({ price: baseline, color: "#8b98a966", lineWidth: 1, lineStyle: 0, axisLabelVisible: false, title: "" });
+        line.createPriceLine({ price: baseline, color: isLight ? "#94a3b8aa" : "#8b98a966", lineWidth: 1, lineStyle: 0, axisLabelVisible: false, title: "" });
       }
     });
     chart.timeScale().fitContent();
@@ -71,7 +75,7 @@ export function TimeChart({
       chart.unsubscribeCrosshairMove(onMove);
       chart.remove();
     };
-  }, [series, format, baseline, step, emphasis]);
+  }, [series, format, baseline, step, emphasis, isLight]);
 
   const t = hoverTime ?? lastDate;
   return (

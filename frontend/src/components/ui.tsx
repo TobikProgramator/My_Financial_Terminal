@@ -1,13 +1,13 @@
 import clsx from "clsx";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, ChevronDown, Database, Minus, RefreshCw, X } from "lucide-react";
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { MODE_HELP, MODE_LABEL, provenanceMode, sourceMode, type DataMode } from "@/lib/dataMode";
 import { useMeta } from "@/lib/hooks";
 import { ASSET_CLASS_LABEL, dir, fmtChange, fmtDate, fmtDateTime } from "@/lib/format";
 import type { Provenance, QuoteType } from "@/lib/types";
 
 export function Panel({
-  title, actions, children, className, bodyClassName, tour, subtitle, id,
+  title, actions, children, className, bodyClassName, tour, subtitle, ...rest
 }: {
   title?: ReactNode;
   subtitle?: ReactNode;
@@ -16,17 +16,17 @@ export function Panel({
   className?: string;
   bodyClassName?: string;
   tour?: string;
-  id?: string;
-}) {
+  ref?: React.Ref<HTMLElement>;
+} & Omit<HTMLAttributes<HTMLElement>, "title" | "className" | "children">) {
   return (
-    <section id={id} data-tour={tour} className={clsx("flex min-w-0 flex-col rounded-[8px] border border-line bg-panel", className)}>
+    <section {...rest} data-tour={tour} className={clsx("flex min-w-0 flex-col rounded-[8px] border border-line bg-panel", className)}>
       {(title || actions) && (
         <header className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-3 py-1.5">
           <div className="min-w-0 flex-1 basis-40">
             {title && <h2 className="truncate text-[11px] font-semibold tracking-[0.08em] text-ink-2 uppercase">{title}</h2>}
             {subtitle && <p className="truncate text-[12px] text-muted">{subtitle}</p>}
           </div>
-          {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
+          {actions && <div className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">{actions}</div>}
         </header>
       )}
       <div className={clsx("min-h-0 flex-1", bodyClassName)}>{children}</div>
@@ -71,8 +71,8 @@ export function SourceBadge({ p, className }: { p: Provenance | null | undefined
     p.license_note].filter(Boolean).join(" · ");
   const rs = p.real_source;
   return (
-    <span className={clsx("inline-flex flex-wrap items-center gap-1.5 text-[11px] text-muted", className)}>
-      <span data-tip={tip} className="inline-flex items-center gap-1.5">
+    <span className={clsx("inline-flex max-w-full min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-muted", className)}>
+      <span data-tip={tip} className="inline-flex max-w-full min-w-0 items-center gap-1.5">
         <Database aria-hidden className="size-3" />
         {mode === "simulated" ? <DemoTag /> : <ModeTag mode={mode} />}
         {p.stale && (
@@ -80,7 +80,7 @@ export function SourceBadge({ p, className }: { p: Provenance | null | undefined
             Stale · {p.age_days}d
           </span>
         )}
-        <span className="truncate">{p.source_name}{p.as_of ? ` · ${fmtDate(p.as_of)}` : ""}</span>
+        <span className="min-w-0 truncate">{p.source_name}{p.as_of ? ` · ${fmtDate(p.as_of)}` : ""}</span>
       </span>
       {rs && (
         <span role="status" data-tip={rs.error ? `${rs.source_name}: ${rs.error}` : `${rs.source_name} has not supplied data yet`}
@@ -166,7 +166,7 @@ export function Popover({ label, icon, children, align = "right", width = "w-56"
         {icon}{label}<ChevronDown aria-hidden className={clsx("size-3 text-muted transition-transform", open && "rotate-180")} />
       </Button>
       {open && (
-        <div className={clsx("absolute z-40 mt-1 rounded-[8px] border border-line bg-panel-2 p-1.5 shadow-xl",
+        <div className={clsx("bg-panel border border-line-strong shadow-xl absolute z-40 mt-1 rounded-[8px] p-1.5",
           align === "right" ? "right-0" : "left-0", width)}>
           {children}
         </div>
@@ -194,36 +194,98 @@ export function MenuLabel({ children }: { children: ReactNode }) {
   return <p className="px-1.5 pt-1 pb-0.5 text-[11px] font-medium tracking-wider text-muted uppercase">{children}</p>;
 }
 
+type SegOption<T extends string> = { readonly value: T; readonly label: string; readonly disabled?: boolean };
+
+/**
+ * A single-choice segmented control (radio group) with a glass selection that glides between options.
+ * The thumb is one element measured from the selected option, so any number of options and any label
+ * widths work. Keyboard: Tab reaches the group at the selected option; arrows, Home and End move the
+ * selection (the radio pattern). Motion is removed for reduced-motion users (index.css).
+ */
 export function Segmented<T extends string>({
   options, value, onChange, label, size = "sm", tour,
 }: {
-  options: readonly T[] | { value: T; label: string }[];
+  options: readonly (T | SegOption<T>)[];
   value: T;
   onChange: (v: T) => void;
   label: string;
   size?: "sm" | "xs";
   tour?: string;
 }) {
-  const opts = (options as (T | { value: T; label: string })[]).map((o) =>
+  const opts: SegOption<T>[] = (options as (T | SegOption<T>)[]).map((o) =>
     typeof o === "string" ? { value: o, label: o } : o);
+  const group = useRef<HTMLDivElement>(null);
+  const buttons = useRef(new Map<T, HTMLButtonElement>());
+  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
+  const [animate, setAnimate] = useState(false);
+  const selectedIndex = opts.findIndex((o) => o.value === value);
+
+  // Measure the selected option; re-measure when the group resizes (fonts loading, responsive layout).
+  useLayoutEffect(() => {
+    const el = group.current;
+    if (!el) return;
+    const measure = () => {
+      const b = buttons.current.get(value);
+      if (!b || !b.offsetWidth) { setThumb(null); return; }
+      setThumb((t) => (t && t.x === b.offsetLeft && t.w === b.offsetWidth ? t : { x: b.offsetLeft, w: b.offsetWidth }));
+    };
+    measure();
+    // when the options scroll (narrow layouts), keep the selected one in view; only this control scrolls
+    const b = buttons.current.get(value);
+    if (b && el.scrollWidth > el.clientWidth) {
+      const left = b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2;
+      const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollTo({ left: Math.max(0, left), behavior: smooth ? "smooth" : "auto" });
+    }
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [value, opts.length]);
+  // Slide only after the first placement, so the thumb never flies in from the edge on mount.
+  useEffect(() => {
+    if (thumb && !animate) {
+      const id = requestAnimationFrame(() => setAnimate(true));
+      return () => cancelAnimationFrame(id);
+    }
+  }, [thumb, animate]);
+
+  const move = (from: number, step: number) => {
+    for (let k = 1; k <= opts.length; k++) {
+      const o = opts[(from + step * k + opts.length * k) % opts.length];
+      if (!o.disabled) { onChange(o.value); buttons.current.get(o.value)?.focus(); return; }
+    }
+  };
+  const onKey = (e: React.KeyboardEvent, i: number) => {
+    const keys: Record<string, () => void> = {
+      ArrowRight: () => move(i, 1), ArrowDown: () => move(i, 1), ArrowLeft: () => move(i, -1), ArrowUp: () => move(i, -1),
+      Home: () => move(-1, 1), End: () => move(opts.length, -1),
+    };
+    if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+  };
+
   return (
-    <div role="radiogroup" aria-label={label} data-tour={tour} className="inline-flex rounded-[6px] border border-line bg-bg p-0.5">
-      {opts.map((o) => (
-        <button
-          key={o.value}
-          role="radio"
-          aria-checked={o.value === value}
-          onClick={() => onChange(o.value)}
-          className={clsx(
-            "num rounded-[4px] font-medium whitespace-nowrap transition-colors",
-            size === "sm" ? "px-2" : "px-1.5",
-            "h-6 text-[12px]",
-            o.value === value ? "bg-panel-3 text-ink shadow-[inset_0_-1px_0_var(--color-accent)]" : "text-muted hover:text-ink-2",
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div ref={group} role="radiogroup" aria-label={label} data-tour={tour} className="seg">
+      <span aria-hidden className={clsx("seg-thumb", animate && "seg-thumb-animate")}
+        style={thumb ? { width: thumb.w, transform: `translateX(${thumb.x}px)` } : { opacity: 0 }} />
+      {opts.map((o, i) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={o.value}
+            ref={(el) => { if (el) buttons.current.set(o.value, el); else buttons.current.delete(o.value); }}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            disabled={o.disabled}
+            tabIndex={on || (selectedIndex < 0 && i === 0) ? 0 : -1}
+            onClick={() => onChange(o.value)}
+            onKeyDown={(e) => onKey(e, i)}
+            className={clsx("seg-option", size === "sm" ? "px-2.5" : "px-2", on ? "text-ink" : "text-ink-2")}
+          >
+            {o.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

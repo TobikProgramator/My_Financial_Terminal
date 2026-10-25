@@ -1,11 +1,15 @@
 import {
-  AreaSeries, BarSeries, CandlestickSeries, createChart, HistogramSeries, LineSeries, type IChartApi, type ISeriesApi,
-  type MouseEventParams, type SeriesType, type Time,
+  AreaSeries, BarSeries, CandlestickSeries, createChart, CrosshairMode, HistogramSeries, LineSeries, type IChartApi,
+  type ISeriesApi, type MouseEventParams, type SeriesType, type Time,
 } from "lightweight-charts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtCompact, fmtDate, fmtLevel } from "@/lib/format";
 import type { Bar, QuoteType } from "@/lib/types";
-import { baseOptions, CHART_COLORS } from "./theme";
+import { useTheme } from "@/features/theme/ThemeContext";
+import { DrawingLayer, type LayerState } from "@/features/drawings/layer";
+import { dayToUnix, TimeMap } from "@/features/drawings/model";
+import type { ChartHandle } from "@/features/drawings/useDrawingInteraction";
+import { baseOptions, getChartColors } from "./theme";
 
 /** Chart types. Candles and bars need real open/high/low data and are only offered when it exists. */
 export type ChartType = "line" | "area" | "candles" | "bars";
@@ -14,15 +18,41 @@ const NO_OVERLAYS: Record<string, (number | null)[]> = {};
 
 export const OVERLAY_COLORS: Record<string, string> = { sma20: "#e8edf3", sma50: "#4c8dff", sma200: "#8b98a9" };
 
-/** Price / yield history with a crosshair legend (OHLC, change vs. range start, volume, overlays). */
+/**
+ * Price / yield history with a crosshair legend (OHLC, change vs. range start, volume, overlays).
+ * With `annotations` it also paints the user's drawings, anchored to the chart's time and price.
+ */
 export function PriceChart({
   bars, quoteType, type, height = 340, currency, overlays = NO_OVERLAYS, showVolume = true,
+  annotations, onChart, crosshair = "magnet", wheel = false,
 }: {
-  bars: Bar[]; quoteType: QuoteType; type: ChartType; height?: number; currency?: string;
+  bars: Bar[]; quoteType: QuoteType; type: ChartType; height?: number | "fill"; currency?: string;
   overlays?: Record<string, (number | null)[]>; showVolume?: boolean;
+  annotations?: LayerState;
+  /** the live chart, its drawing layer and container, for drawing interaction */
+  onChart?: (h: ChartHandle | null) => void;
+  crosshair?: "magnet" | "normal" | "hidden";
+  /** mouse-wheel zoom and scroll (off in page flow so the page itself scrolls) */
+  wheel?: boolean;
 }) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const ref = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const layerRef = useRef<DrawingLayer | null>(null);
+  const annotationsRef = useRef(annotations);
+  const onChartRef = useRef(onChart);
+  const interaction = useMemo(() => ({
+    crosshair: { mode: crosshair === "hidden" ? CrosshairMode.Hidden : crosshair === "normal" ? CrosshairMode.Normal : CrosshairMode.Magnet },
+    handleScale: { mouseWheel: wheel },
+    handleScroll: { mouseWheel: wheel },
+  }), [crosshair, wheel]);
+  const interactionRef = useRef(interaction);
+  useEffect(() => {
+    annotationsRef.current = annotations;
+    onChartRef.current = onChart;
+    interactionRef.current = interaction;
+  });
   const [hover, setHover] = useState<Bar | null>(null);
   const hasOhlc = quoteType === "price" && bars.some((b) => b.o !== null && b.h !== null && b.l !== null);
   const hasVolume = showVolume && bars.some((b) => b.v !== null);
@@ -35,9 +65,11 @@ export function PriceChart({
 
   useEffect(() => {
     if (!ref.current) return;
-    const chart = createChart(ref.current, baseOptions());
+    const chart = createChart(ref.current, baseOptions(isLight));
+    chart.applyOptions(interactionRef.current);
+    const chartColors = getChartColors(isLight);
     chartRef.current = chart;
-    const color = rising ? CHART_COLORS.up : CHART_COLORS.down;
+    const color = rising ? chartColors.up : chartColors.down;
     const fmt = { type: "custom" as const, formatter: (p: number) => fmtLevel(p, quoteType), minMove: 0.0001 };
     let main: ISeriesApi<SeriesType>;
     if (ohlcView) {
@@ -45,22 +77,22 @@ export function PriceChart({
         .map((b) => ({ time: b.t as Time, open: b.o!, high: b.h!, low: b.l!, close: b.c }));
       main = effective === "candles"
         ? chart.addSeries(CandlestickSeries, {
-          upColor: CHART_COLORS.up, downColor: CHART_COLORS.down, borderVisible: false,
-          wickUpColor: CHART_COLORS.up, wickDownColor: CHART_COLORS.down, priceFormat: fmt,
+          upColor: chartColors.up, downColor: chartColors.down, borderVisible: false,
+          wickUpColor: chartColors.up, wickDownColor: chartColors.down, priceFormat: fmt,
         })
-        : chart.addSeries(BarSeries, { upColor: CHART_COLORS.up, downColor: CHART_COLORS.down, thinBars: false, priceFormat: fmt });
+        : chart.addSeries(BarSeries, { upColor: chartColors.up, downColor: chartColors.down, thinBars: false, priceFormat: fmt });
       main.setData(ohlc);
     } else if (effective === "area") {
       // a flat fill (same opacity top and bottom): reads as area without a decorative gradient
       main = chart.addSeries(AreaSeries, {
         lineColor: color, lineWidth: 2, topColor: `${color}26`, bottomColor: `${color}26`, priceLineVisible: false,
-        priceFormat: fmt, crosshairMarkerRadius: 4, crosshairMarkerBorderColor: CHART_COLORS.surface,
+        priceFormat: fmt, crosshairMarkerRadius: 4, crosshairMarkerBorderColor: chartColors.surface,
       });
       main.setData(bars.map((b) => ({ time: b.t as Time, value: b.c })));
     } else {
       main = chart.addSeries(LineSeries, {
         color, lineWidth: 2, priceLineVisible: false, priceFormat: fmt, crosshairMarkerRadius: 4,
-        crosshairMarkerBorderColor: CHART_COLORS.surface, crosshairMarkerBorderWidth: 2,
+        crosshairMarkerBorderColor: chartColors.surface, crosshairMarkerBorderWidth: 2,
       });
       main.setData(bars.map((b) => ({ time: b.t as Time, value: b.c })));
     }
@@ -69,7 +101,7 @@ export function PriceChart({
     }
     for (const [key, vals] of Object.entries(overlays)) {
       const s = chart.addSeries(LineSeries, {
-        color: OVERLAY_COLORS[key] ?? CHART_COLORS.text, lineWidth: 1, priceLineVisible: false, lastValueVisible: false,
+        color: OVERLAY_COLORS[key] ?? chartColors.text, lineWidth: 1, priceLineVisible: false, lastValueVisible: false,
         crosshairMarkerVisible: false, priceFormat: fmt,
       });
       s.setData(bars.flatMap((b, i) => (vals[i] === null || vals[i] === undefined ? [] : [{ time: b.t as Time, value: vals[i]! }])));
@@ -90,12 +122,35 @@ export function PriceChart({
       setHover(i === undefined ? null : bars[i]);
     };
     chart.subscribeCrosshairMove(onMove);
+
+    // drawings live on the main series, in its price scale and the shared time scale
+    const layer = new DrawingLayer(
+      new TimeMap(bars.map((b) => dayToUnix(b.t))),
+      { surface: chartColors.surface, ink: chartColors.ink, muted: chartColors.muted, accent: chartColors.accent,
+        up: chartColors.up, down: chartColors.down },
+      (p) => fmtLevel(p, quoteType),
+      quoteType === "yield",
+    );
+    main.attachPrimitive(layer);
+    if (annotationsRef.current) layer.setState(annotationsRef.current);
+    layerRef.current = layer;
+    if (ref.current) onChartRef.current?.({ chart, layer, el: ref.current });
     return () => {
+      onChartRef.current?.(null);
+      layerRef.current = null;
       chart.unsubscribeCrosshairMove(onMove);
       chart.remove();
       chartRef.current = null;
     };
-  }, [bars, quoteType, effective, ohlcView, hasVolume, rising, first, byTime, overlays]);
+  }, [bars, quoteType, effective, ohlcView, hasVolume, rising, first, byTime, overlays, isLight]);
+
+  useEffect(() => {
+    if (annotations) layerRef.current?.setState(annotations);
+  }, [annotations]);
+
+  useEffect(() => {
+    chartRef.current?.applyOptions(interaction);
+  }, [interaction]);
 
   const shown = hover ?? last;
   const idx = shown ? byTime.get(shown.t) : undefined;
@@ -103,9 +158,9 @@ export function PriceChart({
     ? quoteType === "yield" ? (shown.c - first) * 100 : shown.c / first - 1 : null;
 
   return (
-    <div className="relative" style={{ height }}>
+    <div className="relative" style={{ height: height === "fill" ? "100%" : height }}>
       {shown && (
-        <div className="num pointer-events-none absolute top-2 left-2 z-10 flex flex-wrap gap-x-3 rounded-[4px] bg-panel/90 px-1.5 py-0.5 text-[12px] text-ink-2">
+        <div className="num pointer-events-none absolute top-2 left-2 z-10 flex flex-wrap gap-x-3 rounded-[4px] glass-readout px-1.5 py-0.5 text-[12px] text-ink-2">
           <span className="text-ink">{fmtDate(shown.t)}</span>
           {ohlcView && shown.o !== null && (
             <>

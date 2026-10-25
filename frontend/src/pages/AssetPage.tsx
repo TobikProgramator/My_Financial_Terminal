@@ -1,8 +1,9 @@
+import clsx from "clsx";
 import { GitCompareArrows } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AddToWatchlist } from "@/components/AddToWatchlist";
-import { OVERLAY_COLORS, PriceChart, type ChartType } from "@/components/charts/PriceChart";
+import { OVERLAY_COLORS, type ChartType } from "@/components/charts/PriceChart";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { fmtEventValue, ImportanceDots } from "@/components/MarketBits";
 import { Button, CheckItem, Delta, ErrorState, LoadingRows, MenuLabel, Panel, Popover, Segmented, Select, Skeleton, SourceBadge } from "@/components/ui";
@@ -15,6 +16,7 @@ import { KEYS, storage } from "@/lib/storage";
 import type { InstrumentDetail } from "@/lib/types";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useCurrency } from "@/features/currency/CurrencyContext";
+import { ChartWorkspace } from "@/features/drawings/ChartWorkspace";
 
 const RANGES = ["1M", "3M", "6M", "YTD", "1Y", "3Y", "5Y", "MAX"] as const;
 const PERF_PERIODS = ["1D", "1W", "1M", "3M", "YTD", "1Y", "3Y"] as const;
@@ -130,7 +132,10 @@ export function AssetPage() {
 
       <div className="grid grid-cols-1 gap-x-4 gap-y-5 xl:grid-cols-12">
         <div className="space-y-5 xl:col-span-8">
-          <Panel
+          <ChartWorkspace
+            instrumentId={d.id}
+            symbol={d.symbol}
+            interval={opts.interval}
             tour="asset-chart"
             title={isYield ? "Yield history" : "Price history"}
             actions={
@@ -173,30 +178,31 @@ export function AssetPage() {
                   onChange={setRange} />
               </>
             }
-          >
-            {hist.error ? <ErrorState error={hist.error} compact onRetry={() => hist.refetch()} /> :
-              !hist.data ? <Skeleton className="m-3 h-[430px]" /> : hist.data.bars.length < 2 ? (
+            chart={hist.data && hist.data.bars.length >= 2 && !hist.error ? {
+              bars: hist.data.bars, quoteType: d.quote_type, type: style,
+              currency: d.asset_class === "index" ? undefined : d.currency,
+              overlays: hist.data.overlays, showVolume: opts.volume,
+            } : null}
+            placeholder={hist.error ? <ErrorState error={hist.error} compact onRetry={() => hist.refetch()} /> :
+              !hist.data ? <Skeleton className="m-3 h-[430px]" /> : (
                 <p className="p-8 text-center text-[13px] text-muted">No price history available for this range.</p>
-              ) : (
-                <>
-                  <PriceChart bars={hist.data.bars} quoteType={d.quote_type} type={style} currency={d.asset_class === "index" ? undefined : d.currency} height={430}
-                    overlays={hist.data.overlays} showVolume={opts.volume} />
-                  <div className="flex flex-wrap gap-x-5 gap-y-1 px-3 py-2 text-[12px] text-muted">
-                    <span>{range} change <Delta value={hist.data.change} quoteType={d.quote_type} className="ml-1" /></span>
-                    <span>High <span className="num text-ink">{fmtLevel(hist.data.high, d.quote_type)}{isYield ? "" : ` ${d.asset_class === "index" ? "pts" : d.currency}`}</span></span>
-                    <span>Low <span className="num text-ink">{fmtLevel(hist.data.low, d.quote_type)}{isYield ? "" : ` ${d.asset_class === "index" ? "pts" : d.currency}`}</span></span>
-                    <span>{hist.data.bars.length} {opts.interval === "D" ? "daily" : opts.interval === "W" ? "weekly" : "monthly"} bars</span>
-                    {Object.keys(hist.data.overlays ?? {}).map((k) => (
-                      <span key={k} className="inline-flex items-center gap-1">
-                        <span aria-hidden className="inline-block h-0.5 w-3" style={{ background: OVERLAY_COLORS[k] }} />{k.replace("sma", "SMA ")}
-                      </span>
-                    ))}
-                    {hist.data.truncated && <span className="text-ink">History starts after the range begins</span>}
-                    <span className="ml-auto">Drag to pan · pinch to zoom</span>
-                  </div>
-                </>
               )}
-          </Panel>
+            footer={(expanded) => hist.data && (
+              <div className={clsx("flex flex-wrap gap-x-5 gap-y-1 px-3 py-2 text-[12px] text-muted", expanded && "border-t border-line")}>
+                <span>{range} change <Delta value={hist.data.change} quoteType={d.quote_type} className="ml-1" /></span>
+                <span>High <span className="num text-ink">{fmtLevel(hist.data.high, d.quote_type)}{isYield ? "" : ` ${d.asset_class === "index" ? "pts" : d.currency}`}</span></span>
+                <span>Low <span className="num text-ink">{fmtLevel(hist.data.low, d.quote_type)}{isYield ? "" : ` ${d.asset_class === "index" ? "pts" : d.currency}`}</span></span>
+                <span>{hist.data.bars.length} {opts.interval === "D" ? "daily" : opts.interval === "W" ? "weekly" : "monthly"} bars</span>
+                {Object.keys(hist.data.overlays ?? {}).map((k) => (
+                  <span key={k} className="inline-flex items-center gap-1">
+                    <span aria-hidden className="inline-block h-0.5 w-3" style={{ background: OVERLAY_COLORS[k] }} />{k.replace("sma", "SMA ")}
+                  </span>
+                ))}
+                {hist.data.truncated && <span className="text-ink">History starts after the range begins</span>}
+                <span className="ml-auto">{expanded ? "Scroll to zoom · drag empty space to pan" : "Drag to pan · pinch to zoom"}</span>
+              </div>
+            )}
+          />
 
           <section aria-label="Performance">
             <dl className="grid grid-cols-4 divide-x divide-line border-y border-line sm:grid-cols-7">

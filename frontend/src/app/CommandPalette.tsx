@@ -85,9 +85,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     else if (r.href) navigate(r.href);
   };
   return (
-    <div className="fixed inset-0 z-[90] flex items-start justify-center bg-black/60 p-4 pt-[14vh]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[90] flex items-start justify-center bg-black/45 p-4 pt-[14vh]" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label="Search and learn" onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-xl rounded-[8px] border border-line-strong bg-panel-2 shadow-2xl">
+        className="glass w-full max-w-xl overflow-hidden rounded-[8px]">
         <div className="flex items-center gap-2 border-b border-line px-3">
           <Search aria-hidden className="size-4 text-muted" />
           <input
@@ -108,7 +108,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               else if (e.key === "Enter" && items[active]) go(items[active]);
             }}
             placeholder="Search NVDA, bitcoin, CPI, Brno… or ask to learn"
-            className="h-11 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted"
+            className="h-11 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted focus-quiet"
           />
           <span aria-hidden className={clsx("w-[72px] text-right text-[12px] text-muted", !isFetching && "invisible")}>searching…</span>
         </div>

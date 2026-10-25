@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Ellipsis, PlayCircle, Search, X } from "lucide-react";
+import { Ellipsis, PanelLeft, PanelLeftClose, PlayCircle, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Delta, Kbd, Segmented } from "@/components/ui";
@@ -8,8 +8,10 @@ import { TourOverlay } from "@/features/tour/TourOverlay";
 import { Welcome } from "@/features/welcome/Welcome";
 import { fmtDate, fmtLevel } from "@/lib/format";
 import { useDashboard, useFeatures, useMeta } from "@/lib/hooks";
+import { KEYS, storage } from "@/lib/storage";
 import { BrandMark } from "./BrandMark";
 import { CommandPalette, MOD_KEY_LABEL } from "./CommandPalette";
+import { UserMenu } from "./UserMenu";
 import { DATA_NAV, MOBILE_MORE, MOBILE_TABS, NAV, visibleNav } from "./nav";
 import { GoogleIcon } from "@/features/auth/GoogleIcon";
 import { LoginModal } from "@/features/auth/LoginModal";
@@ -19,6 +21,12 @@ import type { UserProfile } from "@/lib/types";
 
 const isTypingTarget = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
+
+const SIDEBAR_DEFAULT = 208;
+const SIDEBAR_MIN = 160;
+const SIDEBAR_MAX = 380;
+const SIDEBAR_COLLAPSE_AT = 120; // dragging narrower than this hides the sidebar
+const clampSidebar = (w: number) => Math.min(Math.max(Math.round(w), SIDEBAR_MIN), SIDEBAR_MAX);
 
 export function Layout() {
   const features = useFeatures();
@@ -32,11 +40,70 @@ export function Layout() {
   const { user, isAuthenticated, loginModalOpen, closeLoginModal, openLoginModal, returnTo } = useAuth();
   const { currency, setCurrency } = useCurrency();
 
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    const saved = storage.get<number>(KEYS.sidebarWidth, SIDEBAR_DEFAULT);
+    return Number.isFinite(saved) ? clampSidebar(saved) : SIDEBAR_DEFAULT;
+  });
+  const [sidebarHidden, setSidebarHidden] = useState<boolean>(() => storage.get<boolean>(KEYS.sidebarHidden, false) === true);
+  const [isDragging, setIsDragging] = useState(false);
+  const draggingRef = useRef(false);
+
+  const hideSidebar = (hidden: boolean) => {
+    setSidebarHidden(hidden);
+    storage.set(KEYS.sidebarHidden, hidden);
+  };
+  const toggleSidebar = () => setSidebarHidden((prev) => {
+    storage.set(KEYS.sidebarHidden, !prev);
+    return !prev;
+  });
+  const resizeTo = (w: number) => {
+    const clamped = clampSidebar(w);
+    setSidebarWidth(clamped);
+    storage.set(KEYS.sidebarWidth, clamped);
+  };
+
+  const startResizing = (e: React.PointerEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+    draggingRef.current = true;
+
+    const onPointerMove = (ev: PointerEvent) => {
+      if (!draggingRef.current) return;
+      if (ev.clientX < SIDEBAR_COLLAPSE_AT) {
+        setSidebarHidden(true);
+      } else {
+        setSidebarHidden(false);
+        setSidebarWidth(clampSidebar(ev.clientX));
+      }
+    };
+    const onPointerUp = (ev: PointerEvent) => {
+      if (!draggingRef.current) return;
+      draggingRef.current = false;
+      setIsDragging(false);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      if (ev.clientX < SIDEBAR_COLLAPSE_AT) hideSidebar(true);
+      else { resizeTo(ev.clientX); hideSidebar(false); }
+    };
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  };
+  // the separator is focusable: arrows resize, Home/End jump to the limits
+  const onResizeKey = (e: React.KeyboardEvent) => {
+    const step = e.shiftKey ? 48 : 16;
+    const keys: Record<string, number> = { ArrowLeft: sidebarWidth - step, ArrowRight: sidebarWidth + step,
+                                           Home: SIDEBAR_MIN, End: SIDEBAR_MAX };
+    if (e.key in keys) { e.preventDefault(); resizeTo(keys[e.key]); }
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((o) => !o);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggleSidebar();
       } else if (e.key === "/" && !isTypingTarget(e.target)) {
         e.preventDefault();
         setPaletteOpen(true);
@@ -68,94 +135,136 @@ export function Layout() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-accent focus:p-2 focus:text-accent-ink">
         Skip to content
       </a>
-      <aside className="sticky top-0 hidden h-screen w-[208px] shrink-0 flex-col border-r border-line bg-sidebar md:flex">
-        <Link to="/" aria-label="TS Financial Intelligence, home" title="TS Financial Intelligence"
-          className="flex h-12 items-center justify-center border-b border-line px-4">
-          <BrandMark className="size-10 text-ink" />
-        </Link>
-        <nav aria-label="Primary" className="flex-1 space-y-px overflow-y-auto p-2">
-          {visibleNav(NAV, features).map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              end={"end" in n ? n.end : undefined}
-              data-tour={n.tour}
-              className={({ isActive }) => clsx(
-                "flex items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-[13px] transition-colors",
-                isActive ? "bg-panel-3 text-ink" : "text-ink-2 hover:bg-panel-2 hover:text-ink",
-              )}
-            >
-              {({ isActive }) => (
-                <>
-                  <n.icon aria-hidden className={clsx("size-4 shrink-0", isActive && "text-accent")} strokeWidth={1.75} />
-                  {n.label}
-                </>
-              )}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="space-y-1 border-t border-line p-2">
-          <button
-            onClick={() => tour.start()}
-            data-tour="replay-tour"
-            className="flex w-full items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-[13px] text-ink-2 hover:bg-panel-2 hover:text-ink"
-          >
-            <PlayCircle aria-hidden className="size-4 text-accent" strokeWidth={1.75} />
-            {tourDone ? "Replay guided tour" : "Start guided tour"}
-          </button>
-          <NavLink
-            to={DATA_NAV.to}
-            className={({ isActive }) => clsx("flex items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-[13px] transition-colors",
-              isActive ? "bg-panel-3 text-ink" : "text-ink-2 hover:bg-panel-2 hover:text-ink")}
-          >
-            {({ isActive }) => (
-              <>
-                <DATA_NAV.icon aria-hidden className={clsx("size-4", isActive && "text-accent")} strokeWidth={1.75} />
-                {DATA_NAV.label}
-              </>
-            )}
-          </NavLink>
 
-          {/* User Account Bar in Sidebar */}
-          {isAuthenticated && user ? (
-            <NavLink
-              to="/account"
-              className={({ isActive }) => clsx(
-                "flex items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-[13px] transition-colors",
-                isActive ? "bg-panel-3 text-ink" : "text-ink-2 hover:bg-panel-2 hover:text-ink"
-              )}
-            >
-              {user.picture ? (
-                <img
-                  src={user.picture}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  className="size-4.5 rounded-full object-cover shrink-0"
-                />
-              ) : (
-                <div className="flex size-4.5 items-center justify-center rounded-full bg-panel-2 text-[10px] font-mono font-semibold text-accent shrink-0">
-                  {user.name ? user.name[0].toUpperCase() : "U"}
-                </div>
-              )}
-              <span className="truncate flex-1 text-left font-medium text-[13px]">
-                {user.name || "Account"}
-              </span>
-            </NavLink>
-          ) : (
+      {isDragging && (
+        <div className="fixed inset-0 z-50 cursor-col-resize select-none" />
+      )}
+
+      <aside
+        style={{ width: sidebarHidden ? 0 : sidebarWidth }}
+        className={clsx(
+          "sticky top-0 hidden h-screen shrink-0 flex-col border-r border-line bg-sidebar md:flex relative",
+          sidebarHidden && "!w-0 !border-r-0 overflow-hidden",
+          !isDragging && "transition-[width] duration-150 ease-out",
+        )}
+      >
+        <div
+          style={{ width: sidebarWidth, minWidth: sidebarWidth }}
+          className="flex h-full flex-col overflow-hidden"
+        >
+          <Link
+            to="/"
+            aria-label="TS Financial Intelligence, home"
+            title="TS Financial Intelligence"
+            className="flex h-12 items-center justify-center px-4 border-b border-line hover:opacity-85 transition-opacity overflow-hidden"
+          >
+            <BrandMark className="size-7 shrink-0 text-ink" />
+          </Link>
+          <nav aria-label="Primary" className="flex-1 space-y-0.5 overflow-y-auto p-2">
+            {visibleNav(NAV, features).map((n) => (
+              <NavLink
+                key={n.to}
+                to={n.to}
+                end={"end" in n ? n.end : undefined}
+                data-tour={n.tour}
+                className={({ isActive }) => clsx(
+                  "flex items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-[13px] transition-colors",
+                  isActive ? "bg-panel-3 text-ink" : "text-ink-2 hover:bg-panel-2 hover:text-ink",
+                )}
+              >
+                <n.icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+                {n.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="space-y-1 border-t border-line p-2">
             <button
-              onClick={() => openLoginModal()}
-              className="flex w-full items-center gap-2.5 rounded-[6px] border border-line bg-panel-2/60 px-2.5 py-1.5 text-[13px] text-ink font-medium hover:border-line-strong hover:bg-panel-2 transition-colors cursor-pointer"
+              onClick={() => tour.start()}
+              data-tour="replay-tour"
+              className="flex w-full items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-[13px] text-ink-2 hover:bg-panel-2 hover:text-ink"
             >
-              <GoogleIcon className="size-3.5 shrink-0" />
-              <span>Sign in with Google</span>
+              <PlayCircle aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+              {tourDone ? "Replay guided tour" : "Start guided tour"}
             </button>
-          )}
+            <NavLink
+              to={DATA_NAV.to}
+              className={({ isActive }) => clsx("flex items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-[13px] transition-colors",
+                isActive ? "bg-panel-3 text-ink" : "text-ink-2 hover:bg-panel-2 hover:text-ink")}
+            >
+              <DATA_NAV.icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+              {DATA_NAV.label}
+            </NavLink>
+
+            {/* User Account Bar in Sidebar */}
+            {isAuthenticated && user ? (
+              <NavLink
+                to="/account"
+                className={({ isActive }) => clsx(
+                  "flex items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-[13px] transition-colors",
+                  isActive ? "bg-panel-3 text-ink" : "text-ink-2 hover:bg-panel-2 hover:text-ink"
+                )}
+              >
+                {user.picture ? (
+                  <img
+                    src={user.picture}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="size-4 rounded-full object-cover shrink-0"
+                  />
+                ) : (
+                  <div className="flex size-4 items-center justify-center rounded-full bg-panel-2 text-[10px] font-semibold text-ink-2 shrink-0">
+                    {user.name ? user.name[0].toUpperCase() : "U"}
+                  </div>
+                )}
+                <span className="truncate flex-1 text-left font-medium text-[13px]">
+                  {user.name || "Account"}
+                </span>
+              </NavLink>
+            ) : (
+              <button
+                onClick={() => openLoginModal()}
+                className="flex w-full items-center gap-2.5 rounded-[6px] border border-line bg-panel-2/60 px-2.5 py-1.5 text-[13px] text-ink font-medium hover:border-line-strong hover:bg-panel-2 transition-colors cursor-pointer"
+              >
+                <GoogleIcon className="size-4 shrink-0" />
+                <span>Sign in with Google</span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* Drag handle to resize sidebar */}
+        {!sidebarHidden && (
+          <div
+            onPointerDown={startResizing}
+            onKeyDown={onResizeKey}
+            tabIndex={0}
+            className="group absolute top-0 right-0 z-30 h-full w-2 -mr-1 cursor-col-resize select-none flex items-center justify-center hover:bg-line/40 focus-visible:bg-line/40 transition-colors"
+            title="Drag to resize sidebar"
+            aria-label="Resize sidebar"
+            role="separator"
+            aria-orientation="vertical"
+            aria-valuenow={sidebarWidth}
+            aria-valuemin={SIDEBAR_MIN}
+            aria-valuemax={SIDEBAR_MAX}
+          >
+            <div className="h-8 w-0.5 rounded-full bg-line-strong/60 opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity" />
+          </div>
+        )}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-line bg-bg/95 backdrop-blur">
-          <div className="flex h-12 items-center gap-2 px-3 md:gap-3 md:px-4">
+        <header className="sticky top-0 z-30 flex h-12 items-center border-b border-line bg-bg/95 backdrop-blur">
+          <div className="flex min-w-0 flex-1 items-center gap-2 px-3 md:gap-3 md:px-4">
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              data-tip={sidebarHidden ? "Show sidebar (Ctrl+B)" : "Hide sidebar (Ctrl+B)"}
+              data-tip-pos="bottom"
+              aria-label={sidebarHidden ? "Show sidebar" : "Hide sidebar"}
+              className="hidden md:flex size-8 shrink-0 items-center justify-center rounded-[6px] border border-line bg-panel text-ink-2 hover:bg-panel-2 hover:text-ink transition-colors cursor-pointer"
+            >
+              {sidebarHidden ? <PanelLeft className="size-4" /> : <PanelLeftClose className="size-4" />}
+            </button>
             <Link to="/" className="flex items-center md:hidden" aria-label="Home">
               <BrandMark className="size-6 text-ink" />
             </Link>
@@ -166,7 +275,7 @@ export function Layout() {
             >
               <Search aria-hidden className="size-3.5 shrink-0" />
               <span className="flex-1 truncate">Search<span className="hidden sm:inline"> instruments, indicators, regions…</span></span>
-              <span className="hidden sm:inline"><Kbd>{MOD_KEY_LABEL}</Kbd> <Kbd>/</Kbd></span>
+              <span className="hidden shrink-0 lg:inline"><Kbd>{MOD_KEY_LABEL}</Kbd> <Kbd>/</Kbd></span>
             </button>
             <div className="ml-auto flex shrink-0 items-center gap-2">
               <Link
@@ -205,37 +314,8 @@ export function Layout() {
                 />
               </div>
 
-              {/* User Avatar & Account Link in Top Header */}
-              {isAuthenticated && user ? (
-                <Link
-                  to="/account"
-                  data-tip={`Account & Preferences (${user.email})`}
-                  data-tip-pos="bottom"
-                  className="flex items-center gap-2 rounded-[6px] border border-line bg-panel px-2 py-1 text-[12px] font-medium text-ink hover:border-line-strong hover:bg-panel-2 transition-colors"
-                >
-                  {user.picture ? (
-                    <img
-                      src={user.picture}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="size-4.5 rounded-full object-cover shrink-0"
-                    />
-                  ) : (
-                    <span className="flex size-4.5 items-center justify-center rounded-full bg-panel-2 text-[10px] font-mono font-semibold text-accent shrink-0">
-                      {user.name ? user.name[0].toUpperCase() : "U"}
-                    </span>
-                  )}
-                  <span className="hidden sm:inline max-w-[120px] truncate">{user.name.split(" ")[0]}</span>
-                </Link>
-              ) : (
-                <button
-                  onClick={() => openLoginModal()}
-                  className="flex items-center gap-1.5 rounded-[6px] border border-line bg-panel px-2.5 py-1 text-[12px] font-medium text-ink hover:border-line-strong hover:bg-panel-2 transition-colors cursor-pointer"
-                >
-                  <GoogleIcon className="size-3.5 shrink-0" />
-                  <span className="hidden sm:inline">Sign in</span>
-                </button>
-              )}
+              {/* User Avatar Popover Menu in Top Header */}
+              <UserMenu />
             </div>
           </div>
         </header>
@@ -296,7 +376,7 @@ function MobileTabs({
             role="dialog"
             aria-label="More sections"
             onMouseDown={(e) => e.stopPropagation()}
-            className="absolute inset-x-0 bottom-14 border-t border-line-strong bg-panel-2 p-2 pb-3"
+            className="glass absolute inset-x-0 bottom-14 rounded-t-[8px] p-2 pb-3"
           >
             {/* User status in mobile sheet */}
             <div className="mb-2 border-b border-line pb-2">
@@ -314,7 +394,7 @@ function MobileTabs({
                       className="size-7 rounded-full object-cover shrink-0"
                     />
                   ) : (
-                    <span className="flex size-7 items-center justify-center rounded-full bg-panel-3 text-[12px] font-mono font-semibold text-accent shrink-0">
+                    <span className="flex size-7 items-center justify-center rounded-full bg-panel-3 text-[12px] font-semibold text-accent shrink-0">
                       {user.name ? user.name[0].toUpperCase() : "U"}
                     </span>
                   )}
@@ -322,7 +402,7 @@ function MobileTabs({
                     <p className="truncate text-[13px] font-medium text-ink">{user.name}</p>
                     <p className="truncate text-[11px] text-muted">{user.email}</p>
                   </div>
-                  <span className="text-[11px] font-mono text-ink-2">Manage &rarr;</span>
+                  <span className="text-[11px] text-ink-2">Manage &rarr;</span>
                 </NavLink>
               ) : (
                 <button
@@ -361,7 +441,7 @@ function MobileTabs({
                   onClick={onTour}
                   className="flex min-h-11 w-full items-center gap-3 rounded-[6px] px-3 text-left text-[14px] text-ink-2"
                 >
-                  <PlayCircle aria-hidden className="size-4 text-accent" strokeWidth={1.75} />
+                  <PlayCircle aria-hidden className="size-4" strokeWidth={1.75} />
                   {tourDone ? "Replay guided tour" : "Start guided tour"}
                 </button>
               </li>
@@ -373,17 +453,13 @@ function MobileTabs({
         {MOBILE_TABS.map((n) => (
           <NavLink key={n.to} to={n.to} end={"end" in n ? n.end : undefined}
             className={({ isActive }) => clsx(tab, isActive ? "text-ink" : "text-ink-2")}>
-            {({ isActive }) => (
-              <>
-                <n.icon aria-hidden className={clsx("size-5", isActive && "text-accent")} strokeWidth={1.75} />
-                {n.label}
-              </>
-            )}
+            <n.icon aria-hidden className="size-5" strokeWidth={1.75} />
+            {n.label}
           </NavLink>
         ))}
         <button onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="more-sheet"
           className={clsx(tab, open ? "text-ink" : "text-ink-2")}>
-          {open ? <X aria-hidden className="size-5 text-accent" /> : <Ellipsis aria-hidden className="size-5" />}
+          {open ? <X aria-hidden className="size-5" /> : <Ellipsis aria-hidden className="size-5" />}
           More
         </button>
       </nav>
@@ -396,11 +472,11 @@ const TICKER = ["SPX", "NDX", "SX5E", "PX", "BTC", "XAU", "BRENT", "EURUSD", "EU
 function TickerStrip() {
   const { data, isError } = useDashboard();
   if (isError) {
-    return <div className="flex h-8 items-center border-t border-line px-4 text-[12px] text-muted">Key markets are unavailable right now.</div>;
+    return <div className="flex h-8 items-center border-b border-line px-4 text-[12px] text-muted">Key markets are unavailable right now.</div>;
   }
   if (!data) {
     return (
-      <div className="flex h-8 items-center gap-5 border-t border-line px-4" role="status" aria-label="Loading key markets">
+      <div className="flex h-8 items-center gap-5 border-b border-line px-4" role="status" aria-label="Loading key markets">
         {Array.from({ length: 5 }, (_, i) => <span key={i} aria-hidden className="h-3 w-24 animate-pulse rounded-[4px] bg-panel-2" />)}
       </div>
     );
@@ -412,7 +488,7 @@ function TickerStrip() {
       role="region"
       tabIndex={0}
       aria-label="Key markets"
-      className="flex h-8 items-center gap-5 overflow-x-auto border-t border-line px-4 text-[12px] whitespace-nowrap"
+      className="flex h-8 items-center gap-5 overflow-x-auto border-b border-line px-4 text-[12px] whitespace-nowrap"
     >
       {rows.map((r) => (
         <Link key={r.id} to={`/asset/${r.id}`} data-tip={r.name} data-tip-pos="bottom" className="flex items-center gap-1.5 hover:text-ink">

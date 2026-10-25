@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth, listings, market, news, research, system, user
+from app.api import auth, charts, listings, market, news, research, system, user
 from app.config import get_settings
 from app.db import SessionLocal
 from app.ingestion.pipeline import has_demo_data, is_seeded, purge_demo, purge_finnhub, refresh_news, refresh_real, seed
@@ -85,7 +85,8 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origin_list, allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])
 
-for r in (system.router, market.router, research.router, news.router, listings.router, user.router, auth.router):
+for r in (system.router, market.router, research.router, news.router, listings.router, user.router, charts.router,
+          auth.router):
     app.include_router(r, prefix="/api")
 
 

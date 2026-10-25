@@ -41,7 +41,7 @@ export function WatchlistsPage() {
         <p className="text-[12px] text-muted">Follow instruments from any asset class. Lists are saved in the application database.</p>
       </div>
       {mutationError && <p role="alert" className="border border-down/30 bg-down/5 px-3 py-2 text-[12px] text-down">{(mutationError as Error).message}</p>}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[260px_1fr]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">
         <Panel title="Your lists">
           {isLoading ? <LoadingRows rows={3} /> : (
             <ul className="py-1">

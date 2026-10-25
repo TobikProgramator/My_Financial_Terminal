@@ -96,7 +96,7 @@ function CalculatorForm({ initial, title, offerId, onReset }: {
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-12">
         <Panel className="xl:col-span-5" title="Assumptions" subtitle={title ? `For: ${title}` : offerId ? `Listing ${offerId}` : "Enter your own figures or open a listing"}
           actions={<Button size="sm" variant="ghost" onClick={onReset}><RotateCcw className="size-3.5" />Reset</Button>}>
           <form className="divide-y divide-line/60" onSubmit={(e) => e.preventDefault()} aria-label="Investment assumptions">
@@ -129,21 +129,32 @@ function CalculatorForm({ initial, title, offerId, onReset }: {
             <p role="status" className="p-6 text-center text-[12px] text-muted">Complete the highlighted inputs to see results.</p>
           ) : (
             <>
+              <dl className="grid grid-cols-2 gap-px border-b border-line bg-line sm:grid-cols-4" aria-label="Key results">
+                {([
+                  ["Cash flow / month", signedMoney(r.monthlyCashFlow), "after the mortgage payment", "(NOI − 12 × payment) ÷ 12"],
+                  ["Gross yield", `${fmtNum(r.grossYieldPct, 2)}%`, "rent ÷ price", "Gross annual rent ÷ price"],
+                  ["Net yield", `${fmtNum(r.netYieldPct, 2)}%`, "before financing", "NOI ÷ (price + purchase costs)"],
+                  ["Cash-on-cash", r.cashOnCashPct !== null
+                    ? <span className={r.cashOnCashPct >= 0 ? "text-up" : "text-down"}>{fmtNum(r.cashOnCashPct, 2)}%</span> : "— (no own funds)",
+                   "on your own funds", "(NOI − annual debt service) ÷ initial cash"],
+                ] as [string, React.ReactNode, string, string][]).map(([k, v, sub, def]) => (
+                  <div key={k} className="bg-panel px-3 py-2.5">
+                    <dt className="text-[11px] font-medium tracking-wider text-muted uppercase"><span data-tip={def}>{k}</span></dt>
+                    <dd className="num mt-0.5 text-[18px] leading-tight text-ink">{v}</dd>
+                    <dd className="text-[11px] text-muted">{sub}</dd>
+                  </div>
+                ))}
+              </dl>
               <dl className="grid grid-cols-1 text-[12px] sm:grid-cols-2">
                 {([
                   ["Price per m²", r.pricePerM2 !== null ? `${fmtInt(r.pricePerM2)} CZK/m²` : "— (no floor area)", "Price ÷ floor area"],
                   ["Gross annual rent", money(r.grossAnnualRent), "Monthly rent × 12"],
-                  ["Gross rental yield", `${fmtNum(r.grossYieldPct, 2)}%`, "Gross annual rent ÷ price"],
                   ["Vacancy loss", money(r.vacancyLoss), "Gross rent × vacancy"],
                   ["Operating expenses", money(r.operatingExpenses), "Maintenance + insurance and other costs"],
                   ["Net operating income", signedMoney(r.noi), "Gross rent − vacancy − operating expenses"],
-                  ["Net yield before financing", `${fmtNum(r.netYieldPct, 2)}%`, "NOI ÷ (price + purchase costs)"],
                   ["Mortgage principal", money(r.principal), "Price − down payment"],
                   ["Monthly mortgage payment", money(r.monthlyPayment), "Annuity: P·r ÷ (1 − (1 + r)^−n)"],
-                  ["Monthly cash flow after financing", signedMoney(r.monthlyCashFlow), "(NOI − 12 × payment) ÷ 12"],
                   ["Initial cash required", money(r.initialCash), "Down payment + purchase costs"],
-                  ["Cash-on-cash return", r.cashOnCashPct !== null ? <span className={r.cashOnCashPct >= 0 ? "text-up" : "text-down"}>{fmtNum(r.cashOnCashPct, 2)}%</span> : "— (no own funds)",
-                    "(NOI − annual debt service) ÷ initial cash"],
                 ] as [string, React.ReactNode, string][]).map(([k, v, def]) => (
                   <div key={k} className="flex items-baseline justify-between gap-3 border-b border-line/60 px-3 py-1.5 odd:sm:border-r">
                     <dt className="text-ink-2" data-tip={def}>{k}</dt><dd className="num text-right text-ink">{v}</dd>
@@ -175,9 +186,9 @@ function CalculatorForm({ initial, title, offerId, onReset }: {
 
       {sens && (
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-          <SensitivityTable title="Mortgage rate" rows={sens.rate.map((x) => ({ label: `${fmtNum(x.value, 2)}% (${x.label})`, base: x.base, payment: x.result?.monthlyPayment, cash: x.result?.monthlyCashFlow, yieldPct: x.result?.cashOnCashPct ?? null }))} third="Cash-on-cash" />
-          <SensitivityTable title="Rent" rows={sens.rent.map((x) => ({ label: `${fmtInt(x.value)} (${x.label})`, base: x.base, payment: x.result?.grossYieldPct, cash: x.result?.monthlyCashFlow, yieldPct: x.result?.netYieldPct ?? null }))} second="Gross yield" third="Net yield" pctSecond />
-          <SensitivityTable title="Vacancy" rows={sens.vac.map((x) => ({ label: x.label, base: x.base, payment: x.result?.noi, cash: x.result?.monthlyCashFlow, yieldPct: x.result?.netYieldPct ?? null }))} second="NOI / year" third="Net yield" />
+          <SensitivityTable title="Mortgage rate" rows={sens.rate.map((x) => ({ label: `${fmtNum(x.value, 2)}%`, delta: x.label, base: x.base, payment: x.result?.monthlyPayment, cash: x.result?.monthlyCashFlow, yieldPct: x.result?.cashOnCashPct ?? null }))} third="Cash-on-cash" />
+          <SensitivityTable title="Rent" rows={sens.rent.map((x) => ({ label: fmtInt(x.value), delta: x.label, base: x.base, payment: x.result?.grossYieldPct, cash: x.result?.monthlyCashFlow, yieldPct: x.result?.netYieldPct ?? null }))} second="Gross yield" third="Net yield" pctSecond />
+          <SensitivityTable title="Vacancy" rows={sens.vac.map((x) => ({ label: x.label, delta: "", base: x.base, payment: x.result?.noi, cash: x.result?.monthlyCashFlow, yieldPct: x.result?.netYieldPct ?? null }))} second="NOI / yr" third="Net yield" unit="CZK, NOI a year" />
         </div>
       )}
       <p className="text-[11px] text-muted">All outputs are estimates from the inputs above. They are not a guarantee of returns and not professional investment, tax or mortgage advice.</p>
@@ -185,21 +196,25 @@ function CalculatorForm({ initial, title, offerId, onReset }: {
   );
 }
 
-function SensitivityTable({ title, rows, second = "Payment / mo", third, pctSecond }: {
-  title: string; rows: { label: string; base: boolean; payment?: number; cash?: number; yieldPct: number | null }[];
-  second?: string; third: string; pctSecond?: boolean;
+function SensitivityTable({ title, rows, second = "Payment", third, pctSecond, unit = "CZK a month" }: {
+  title: string; rows: { label: string; delta: string; base: boolean; payment?: number; cash?: number; yieldPct: number | null }[];
+  second?: string; third: string; pctSecond?: boolean; unit?: string;
 }) {
+  const th = "px-2 py-1.5 text-right font-medium whitespace-nowrap";
   return (
-    <Panel title={`Sensitivity: ${title.toLowerCase()}`} actions={<CategoryTag cat="calculated" />}>
+    <Panel title={`Sensitivity: ${title.toLowerCase()}`} subtitle={`Only ${title.toLowerCase()} varies · ${unit}`} actions={<CategoryTag cat="calculated" />}>
       <table className="w-full text-[12px]">
         <thead className="border-b border-line text-[11px] tracking-wider text-muted uppercase">
-          <tr><th scope="col" className="px-3 py-1.5 text-left font-medium">{title}</th><th scope="col" className="px-2 py-1.5 text-right font-medium">{second}</th>
-            <th scope="col" className="px-2 py-1.5 text-right font-medium">Cash flow / mo</th><th scope="col" className="px-3 py-1.5 text-right font-medium">{third}</th></tr>
+          <tr><th scope="col" className="px-3 py-1.5 text-left font-medium whitespace-nowrap">{title}</th><th scope="col" className={th}>{second}</th>
+            <th scope="col" className={th}>Cash flow</th><th scope="col" className={clsx(th, "pr-3")}>{third}</th></tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.label} className={clsx("border-b border-line/60", r.base && "bg-panel-3")}>
-              <td className="num px-3 py-1.5">{r.label}{r.base && <span className="ml-1 text-[11px] text-muted">base</span>}</td>
+              <td className="num px-3 py-1.5 whitespace-nowrap">
+                {r.label}
+                <span className="ml-1.5 text-[11px] text-muted">{r.base ? "base" : r.delta}</span>
+              </td>
               <td className="num px-2 text-right">{r.payment === undefined ? "—" : pctSecond ? `${fmtNum(r.payment, 2)}%` : fmtInt(r.payment)}</td>
               <td className={clsx("num px-2 text-right", (r.cash ?? 0) < 0 ? "text-down" : "text-up")}>{r.cash === undefined ? "—" : fmtInt(r.cash)}</td>
               <td className="num px-3 text-right">{r.yieldPct === null ? "—" : `${fmtNum(r.yieldPct, 2)}%`}</td>

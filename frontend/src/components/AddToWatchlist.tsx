@@ -49,7 +49,7 @@ export function AddToWatchlist({ instrumentId, compact = false }: { instrumentId
         </Button>
       )}
       {open && (
-        <div role="menu" className="absolute right-0 z-50 mt-1 w-64 border border-line-strong bg-panel-2 py-1 shadow-xl">
+        <div role="menu" className="bg-panel border border-line-strong shadow-xl absolute right-0 z-50 mt-1 w-64 rounded-[8px] py-1">
           <p className="px-3 pt-1 pb-1.5 text-[11px] tracking-wider text-muted uppercase">Watchlists</p>
           {lists.map((l) => {
             const has = l.items.some((i) => i.id === instrumentId);

@@ -35,4 +35,7 @@ export const KEYS = {
   explorerColumns: "tsfi.explorerColumns.v1",
   explorerViews: "tsfi.explorerViews.v1",
   overviewView: "tsfi.overviewView.v1",
+  theme: "tsfi.theme.v1",
+  sidebarWidth: "ts_sidebar_width", // pre-existing key names, kept so saved widths still load
+  sidebarHidden: "ts_sidebar_hidden",
 };

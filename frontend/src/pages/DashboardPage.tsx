@@ -104,7 +104,7 @@ export function DashboardPage() {
             {data ? <>Close of {fmtDate(data.as_of)} · {data.breadth.up} instruments up, {data.breadth.down} down</> : "Loading…"}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
           <Segmented label="Overview view" value={view} options={[...VIEWS]} onChange={setView} />
           {view === "dashboard" && (
             <Popover label="Customize" icon={<Settings2 aria-hidden className="size-3.5" />}>

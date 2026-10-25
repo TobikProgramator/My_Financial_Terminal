@@ -9,7 +9,7 @@ import {
   useNewsPrefs, useRefreshNews, useSaveNewsPrefs, useWatchlists,
 } from "@/lib/hooks";
 import type { FeedParams, FeedResponse, NewsPrefs, Story } from "@/lib/types";
-import { ArticlePanel } from "./intelligence/ArticlePanel";
+import { ArticleModal } from "./intelligence/ArticlePanel";
 import { localTime, PubTime, Relevance, relative, SOURCE_STATE, TierTag, topicLabel } from "./intelligence/util";
 
 const FILTER_KEYS = ["q", "topics", "regions", "publishers", "days", "sort", "saved_only", "unread_only", "instrument"] as const;
@@ -69,7 +69,7 @@ export function IntelligencePage() {
 
       <SourcesBar data={data} fetching={feed.isFetching} />
 
-      {mode === "briefing" ? <BriefingView onOpen={(id) => set({ mode: null, item: id })} /> : (
+      {mode === "briefing" ? <BriefingView onOpen={(id) => set({ item: id })} /> : (
         <>
           <Controls params={params} set={set} data={data} prefs={prefs.data} filters={filters} />
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_420px]">
@@ -83,11 +83,19 @@ export function IntelligencePage() {
                 onOpen={(id) => set({ item: id })} context={context} saved={mode === "saved"} clear={() => setParams(mode === "saved" ? { mode: "saved" } : {}, { replace: true })} />
             </div>
             <aside className="min-w-0 space-y-3 xl:sticky xl:top-14 xl:max-h-[calc(100vh-4.5rem)] xl:self-start xl:overflow-y-auto" data-tour="intel-detail">
-              {selected ? <ArticlePanel id={selected} onClose={() => set({ item: null })} topics={data?.topics ?? {}} context={context} />
-                : <ContextSidebar data={data} onOpen={(id) => set({ item: id })} />}
+              <ContextSidebar data={data} onOpen={(id) => set({ item: id })} />
             </aside>
           </div>
         </>
+      )}
+
+      {selected && (
+        <ArticleModal
+          id={selected}
+          onClose={() => set({ item: null })}
+          topics={data?.topics ?? {}}
+          context={context}
+        />
       )}
     </div>
   );
@@ -149,13 +157,13 @@ function Controls({ params, set, data, prefs, filters }: {
       <div className="flex flex-wrap items-center gap-2">
         <form className="relative" onSubmit={(e) => { e.preventDefault(); set({ q: q.trim() || null }); }} role="search">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted" />
-          <input aria-label="Search headlines, excerpts and publishers" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className={clsx(fieldClass, "w-56 pl-7")} />
+          <input aria-label="Search headlines, excerpts and publishers" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className={clsx(fieldClass, "w-48 pl-7")} />
         </form>
-        <Select aria-label="Region" value={params.get("regions") ?? ""} onChange={(e) => set({ regions: e.target.value || null })} className="w-40">
+        <Select aria-label="Region" value={params.get("regions") ?? ""} onChange={(e) => set({ regions: e.target.value || null })} className="w-36">
           <option value="">All regions</option>
           {Object.entries(data?.regions ?? {}).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
-        <Select aria-label="Publisher" value={params.get("publishers") ?? ""} onChange={(e) => set({ publishers: e.target.value || null })} className="w-48">
+        <Select aria-label="Publisher" value={params.get("publishers") ?? ""} onChange={(e) => set({ publishers: e.target.value || null })} className="w-40">
           <option value="">All publishers</option>
           {(data?.facets.publishers ?? []).map(([p, n]) => <option key={p} value={p}>{p} ({n})</option>)}
         </Select>
@@ -260,7 +268,7 @@ function StoryRow({ s, active, onOpen, context, topics }: { s: Story; active: bo
   const mark = useArticleState();
   const others = s.story.independent_publishers.filter((p) => p !== s.publisher);
   return (
-    <li className={clsx("group relative px-3 py-2", active ? "bg-panel-3" : "hover:bg-panel-2", s.state.read && !active && "opacity-75")}>
+    <li className={clsx("group relative px-3 py-2.5", active ? "bg-panel-3" : "hover:bg-panel-2", s.state.read && !active && "opacity-75")}>
       <div className="flex items-start gap-2.5">
         <div className="pt-1"><Relevance s={s} /></div>
         <div className="min-w-0 flex-1">
@@ -271,11 +279,11 @@ function StoryRow({ s, active, onOpen, context, topics }: { s: Story; active: bo
             {s.is_demo && <span className="text-demo">simulated</span>}
           </p>
           <button onClick={() => { onOpen(s.id); if (!s.state.read) mark.mutate({ id: s.id, patch: { read: true } }); }}
-            className={clsx("mt-0.5 block text-left text-[13px] leading-snug font-medium hover:text-accent", s.state.read ? "text-ink-2" : "text-ink")}>
+            className={clsx("mt-1 block text-left text-[14px] leading-snug font-medium hover:text-accent", s.state.read ? "text-ink-2" : "text-ink")}>
             {s.headline}
           </button>
-          {context !== "compact" && s.summary && <p className={clsx("mt-0.5 text-[12px] text-ink-2", context === "standard" && "line-clamp-2")}>{s.summary}</p>}
-          <p className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+          {context !== "compact" && s.summary && <p className={clsx("mt-1 max-w-[75ch] text-[12px] leading-relaxed text-ink-2", context === "standard" && "line-clamp-2")}>{s.summary}</p>}
+          <p className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
             {s.topics.slice(0, context === "full" ? 6 : 3).map((t) => <span key={t} className="rounded-[3px] bg-panel-2 px-1 text-ink-2">{topicLabel(topics, t)}</span>)}
             {s.instruments.slice(0, 4).map((i) => <Link key={i.id} to={`/asset/${i.id}`} className="rounded-[3px] border border-line px-1 text-ink-2 hover:text-ink" data-tip={i.name}>{i.id}</Link>)}
             {s.story.size > 1 && (

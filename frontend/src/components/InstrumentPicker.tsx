@@ -23,7 +23,7 @@ export function InstrumentPicker({ exclude, onPick, placeholder = "Add instrumen
           className="w-36 bg-transparent text-[12px] outline-none placeholder:text-muted" />
       </div>
       {open && (
-        <ul className="absolute z-40 mt-1 max-h-72 w-72 overflow-y-auto border border-line-strong bg-panel-2 py-1 shadow-xl" role="listbox">
+        <ul className="bg-panel border border-line-strong shadow-xl absolute z-40 mt-1 max-h-72 w-72 overflow-y-auto rounded-[8px] py-1" role="listbox">
           {isLoading && <li><LoadingRows rows={3} /></li>}
           {matches.map((m) => (
             <li key={m.id}>

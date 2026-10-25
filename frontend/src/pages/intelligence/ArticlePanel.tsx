@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { Bookmark, BookmarkCheck, CheckCircle2, CircleDashed, ExternalLink, EyeOff, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Button, ErrorState, LoadingRows, Panel } from "@/components/ui";
 import { fmtDate, fmtNum, fmtPct } from "@/lib/format";
@@ -20,16 +21,107 @@ function Section({ title, origin, children }: { title: string; origin: "reported
   );
 }
 
-export function ArticlePanel({ id, onClose, topics, context }: { id: string; onClose: () => void; topics: Record<string, string>; context: "compact" | "standard" | "full" }) {
+export function ArticleModal({ id, onClose, topics, context }: {
+  id: string; onClose: () => void; topics: Record<string, string>; context: "compact" | "standard" | "full";
+}) {
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // the page re-renders on every feed poll; keep the latest close handler without re-running the effect
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    const opener = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = "hidden";
+    dialogRef.current?.focus(); // keyboard and screen-reader users land in the article
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        closeRef.current();
+        return;
+      }
+      if (e.key !== "Tab" || !dialogRef.current) return;
+      // keep Tab inside the dialog
+      const items = [...dialogRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])')];
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === dialogRef.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+      opener?.focus?.(); // back to the story the reader opened
+    };
+  }, []);
+
+  return (
+    <div
+      ref={overlayRef}
+      className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150"
+      onMouseDown={(e) => {
+        if (e.target === overlayRef.current) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Article intelligence detail"
+      data-tour="intel-detail"
+    >
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-[8px] border border-line-strong bg-panel-2 shadow-2xl focus:outline-none"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <ArticlePanel id={id} onClose={onClose} topics={topics} context={context} bare />
+      </div>
+    </div>
+  );
+}
+
+export function ArticlePanel({ id, onClose, topics, context, bare = false }: {
+  id: string; onClose: () => void; topics: Record<string, string>; context: "compact" | "standard" | "full";
+  /** Render without the panel frame, for hosts that already provide one (the pop-up drawer). */
+  bare?: boolean;
+}) {
   const { data, error, isLoading, refetch } = useArticle(id);
   const mark = useArticleState();
-  if (error) return <Panel><ErrorState error={error} compact onRetry={() => refetch()} /></Panel>;
-  if (isLoading || !data) return <Panel><LoadingRows rows={8} /></Panel>;
+  const Wrap = bare ? "div" : Panel;
+  if (error) {
+    return (
+      <Wrap className="p-4 relative">
+        <div className="flex justify-end mb-1">
+          <button onClick={onClose} aria-label="Close article" className="rounded p-1 text-muted hover:bg-panel-3 hover:text-ink">
+            <X className="size-4" />
+          </button>
+        </div>
+        <ErrorState error={error} compact onRetry={() => refetch()} />
+      </Wrap>
+    );
+  }
+  if (isLoading || !data) {
+    return (
+      <Wrap className="p-4 relative">
+        <div className="flex justify-end mb-1">
+          <button onClick={onClose} aria-label="Close article" className="rounded p-1 text-muted hover:bg-panel-3 hover:text-ink">
+            <X className="size-4" />
+          </button>
+        </div>
+        <LoadingRows rows={8} />
+      </Wrap>
+    );
+  }
   const d: ArticleDetail = data;
   const intel = d.intelligence;
   const set = (patch: Parameters<typeof mark.mutate>[0]["patch"]) => mark.mutate({ id: d.id, patch });
   return (
-    <Panel>
+    <Wrap>
       <article className="space-y-4 p-4" aria-labelledby="article-title">
         <header className="space-y-1.5">
           <div className="flex items-start justify-between gap-2">
@@ -39,7 +131,7 @@ export function ArticlePanel({ id, onClose, topics, context }: { id: string; onC
               {d.published_at && d.published_precision === "datetime" && <span>({localTime(d.published_at)})</span>}
               {d.author && <><span>·</span><span>{d.author}</span></>}
             </p>
-            <button onClick={onClose} aria-label="Close article" className="rounded p-1 text-muted hover:bg-panel-2 hover:text-ink"><X className="size-4" /></button>
+            <button onClick={onClose} aria-label="Close article" className="rounded p-1 text-muted hover:bg-panel-3 hover:text-ink"><X className="size-4" /></button>
           </div>
           <h2 id="article-title" className="text-[17px] leading-snug font-semibold tracking-tight text-ink">{d.headline}</h2>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -172,6 +264,6 @@ export function ArticlePanel({ id, onClose, topics, context }: { id: string; onC
           {d.topics.map((t) => <span key={t} className="rounded-[4px] bg-panel-2 px-1.5 py-0.5 text-[11px] text-ink-2">{topicLabel(topics, t)}</span>)}
         </footer>
       </article>
-    </Panel>
+    </Wrap>
   );
 }

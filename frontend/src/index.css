@@ -1,17 +1,19 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/jetbrains-mono";
 
 /* Design tokens. Dark is the primary (and only, for v1) theme. The palette is pinned: nine colours, no others. */
 @theme {
-  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "Geist Variable", "Inter Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-bg: #040609;          /* background: deep void charcoal */
   --color-sidebar: #040609;     /* sidebar shares the background; a border separates it */
   --color-panel: #0a0e15;       /* surface: panels, charts */
   --color-panel-2: #101620;     /* elevated: dropdowns, overlays, hover, panel headers */
-  --color-panel-3: color-mix(in srgb, #4c8dff 14%, #0a0e15); /* selected rows and active options: the accent at low strength */
+  --color-panel-3: #1b1e23;     /* selected rows and active options: a neutral dark gray, one step above elevated */
   --color-line: #1a222d;        /* borders and separators */
   --color-line-strong: #1a222d;
   --color-ink: #e8edf3;         /* primary text */
@@ -22,7 +24,7 @@
   --color-up: #35c98b;
   --color-down: #f06464;
   --color-flat: #8b98a9;
-  --color-info: #4c8dff;
+  --color-info: #8f949c;        /* secondary information: neutral gray, blue is reserved for primary actions */
   --color-demo: #e8edf3;        /* "simulated" is signalled by label and hatch pattern, not by an extra hue */
   --color-live: #35c98b;
   --color-warn: #e8edf3;
@@ -43,6 +45,76 @@
   color-scheme: dark;
 }
 
+html.light,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* An eye-friendly, calm light theme: soft warm-slate paper, gentle contrast, zero harsh glare */
+  --color-bg: #f6f7f9;
+  --color-sidebar: #f6f7f9;
+  --color-panel: #ffffff;
+  --color-panel-2: #edf0f5;
+  --color-panel-3: #e2e6ed;
+  --color-line: #e2e6eb;
+  --color-line-strong: #d2d7e0;
+  --color-ink: #0f172a;
+  --color-ink-2: #526071;
+  --color-muted: #64748b;
+  --color-accent: #2563eb;
+  --color-accent-ink: #ffffff;
+  --color-up: #16a34a;
+  --color-down: #dc2626;
+  --color-flat: #64748b;
+  --color-info: #526071;
+  --color-demo: #334155;
+  --color-live: #16a34a;
+  --color-warn: #d97706;
+
+  --color-s1: #2563eb;
+  --color-s2: #ea580c;
+  --color-s3: #059669;
+  --color-s4: #d97706;
+  --color-s5: #db2777;
+  --color-s6: #16a34a;
+  --color-s7: #7c3aed;
+  --color-s8: #e11d48;
+}
+
+html.light .glass {
+  background: color-mix(in srgb, #ffffff 88%, transparent);
+  border: 1px solid rgb(15 23 42 / 0.08);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 10px 30px -6px rgb(15 23 42 / 0.08), 0 2px 6px -1px rgb(15 23 42 / 0.04);
+}
+
+html.light .glass-readout {
+  background: color-mix(in srgb, #ffffff 90%, transparent);
+  border: 1px solid rgb(15 23 42 / 0.10);
+  box-shadow: 0 4px 12px -2px rgb(15 23 42 / 0.06);
+}
+
+html.light .seg {
+  background: #edf0f5;
+  border: 1px solid #e2e6eb;
+  box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.04);
+}
+
+html.light .seg-thumb {
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px rgb(15 23 42 / 0.06),
+    0 1px 3px rgb(15 23 42 / 0.08),
+    0 1px 2px rgb(15 23 42 / 0.04);
+}
+
+html.light .demo-hatch {
+  background-image: repeating-linear-gradient(135deg, rgb(15 23 42 / 0.07) 0 2px, transparent 2px 6px);
+}
+
+html.light ::selection {
+  background: rgb(37 99 235 / 0.18);
+  color: #0f172a;
+}
+
 html,
 body,
 #root {
@@ -53,8 +125,9 @@ body {
   background: var(--color-bg);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 /* Page titles: compact and quiet. */
@@ -68,16 +141,114 @@ body {
   }
 }
 
+/* Glass: floating layers only (popovers, menus, the command palette, the mobile sheet, chart readouts).
+   A dark translucent Elevated tone, moderate blur, a hairline edge and one soft shadow. Never on page-flow
+   surfaces, tables, charts or reading content, and never nested. Solid where blur is unsupported or the
+   viewer asks for less transparency. */
+@layer components {
+  .glass {
+    background: color-mix(in srgb, var(--color-panel-2) 78%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid rgb(232 237 243 / 0.09);
+    box-shadow: inset 0 1px 0 rgb(232 237 243 / 0.05), 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  }
+  /* Readouts that sit over a chart: lighter blur so the lines stay legible beneath. */
+  .glass-readout {
+    background: color-mix(in srgb, var(--color-panel) 72%, transparent);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgb(232 237 243 / 0.06);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass { background: var(--color-panel-2); }
+    .glass-readout { background: var(--color-panel); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .glass, .glass-readout { background: var(--color-panel-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+}
+
+/* Segmented control: a dark translucent well and one glass thumb that glides to the selected option.
+   Concentric radii (8px well, 2px inset, 6px thumb). The thumb's edge highlight and soft shadow make it read as
+   a piece of glass resting on the well; a neutral hairline at its base marks the selection. */
+@layer components {
+  .seg {
+    --seg-ease: cubic-bezier(0.32, 0.72, 0, 1);
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--color-bg) 62%, transparent);
+    border: 1px solid rgb(232 237 243 / 0.07);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    /* narrower than its labels: the options scroll inside the control, the page never overflows */
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .seg::-webkit-scrollbar { display: none; }
+  .glass .seg { -webkit-backdrop-filter: none; backdrop-filter: none; } /* never glass on glass */
+  .seg-thumb {
+    position: absolute;
+    z-index: 0;
+    top: 2px;
+    bottom: 2px;
+    left: 0;
+    border-radius: 6px;
+    background: rgb(232 237 243 / 0.09);
+    box-shadow:
+      inset 0 0 0 1px rgb(232 237 243 / 0.10),
+      inset 0 1px 0 rgb(232 237 243 / 0.10),
+      inset 0 -1px 0 rgb(232 237 243 / 0.22),
+      0 1px 2px rgb(0 0 0 / 0.45),
+      0 4px 10px -4px rgb(0 0 0 / 0.55);
+    pointer-events: none;
+  }
+  .seg-thumb-animate {
+    transition: transform 240ms var(--seg-ease), width 240ms var(--seg-ease), opacity 120ms linear;
+  }
+  .seg-option {
+    position: relative;
+    z-index: 1;
+    height: 24px;
+    border-radius: 6px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    transition: color 160ms ease-out, background-color 160ms ease-out;
+  }
+  .seg-option[aria-checked="false"]:not(:disabled):hover {
+    color: var(--color-ink);
+    background: rgb(232 237 243 / 0.04);
+  }
+  .seg-option:disabled { opacity: 0.4; cursor: not-allowed; }
+  @media (prefers-reduced-motion: reduce) {
+    .seg-thumb-animate, .seg-option { transition: none; }
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .seg { background: var(--color-bg); }
+  }
+}
+
 ::selection {
-  background: rgb(76 141 255 / 0.35);
+  background: rgb(143 148 156 / 0.35);
   color: var(--color-ink);
 }
 input, textarea { caret-color: var(--color-accent); }
 
 .num {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: -0.015em;
 }
 
 /* Focus ring: visible for keyboard users only */
@@ -91,10 +262,38 @@ main:focus-visible {
   outline: none;
 }
 
+/* Segmented options: the focus ring follows the 6px segment */
+.seg-option:focus-visible {
+  outline-offset: 0;
+  border-radius: 6px;
+}
+
+/* An input that is the whole of a focused dialog (the command palette): the dialog shows focus, not a box */
+.focus-quiet:focus-visible {
+  outline: none;
+}
+
+/* Horizontal scrollers contain their absolutely positioned descendants (e.g. screen-reader-only text in table
+   headers and the ticker); otherwise those escape the scroller and widen the page on phones. */
+.overflow-x-auto {
+  position: relative;
+}
+
 /* Slim scrollbars in panels */
 * {
   scrollbar-width: thin;
   scrollbar-color: #1a222d transparent;
+}
+
+/* Chart workspace cursors: the chart sets its own for hover over drawings (primitive hitTest) */
+[data-tool="draw"] canvas { cursor: crosshair !important; }
+[data-tool="pan"] canvas { cursor: grab !important; }
+[data-tool="pan"] canvas:active { cursor: grabbing !important; }
+
+/* Colour emoji on every OS: chart markers are drawn with the same stack (features/drawings/layer.ts) */
+.emoji {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif;
+  font-variant-emoji: emoji;
 }
 
 /* Tooltip primitive (data-tip attribute) */
@@ -123,9 +322,17 @@ main:focus-visible {
   pointer-events: none;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
 }
-[data-tip-pos="bottom"]:hover::after {
+[data-tip-pos="bottom"]:hover::after,
+[data-tip-pos="bottom"]:focus-visible::after {
   bottom: auto;
   top: calc(100% + 6px);
+}
+[data-tip-pos="right"]:hover::after,
+[data-tip-pos="right"]:focus-visible::after {
+  bottom: auto;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 /* Diagonal hatch used to mark simulated data in badges */

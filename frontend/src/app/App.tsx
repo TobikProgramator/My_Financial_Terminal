@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Route, Routes, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/features/auth/AuthProvider";
 import { CurrencyProvider } from "@/features/currency/CurrencyContext";
+import { ThemeProvider } from "@/features/theme/ThemeContext";
 import { TourProvider } from "@/features/tour/TourProvider";
 import { useFeatures } from "@/lib/hooks";
 import { AccountPage } from "@/pages/AccountPage";
@@ -45,28 +46,30 @@ export function App() {
   const { available } = useFeatures();
   return (
     <AuthProvider>
-      <CurrencyProvider>
-        <TourProvider available={available}>
-          <Routes>
-            <Route element={<Layout />}>
-            <Route index element={<DefaultLandingRoute />} />
-            <Route path="markets" element={<ExplorerPage />} />
-            <Route path="asset/:id" element={<AssetPage />} />
-            <Route path="compare" element={<ComparePage />} />
-            <Route path="watchlists" element={<WatchlistsPage />} />
-            <Route path="intelligence" element={<IntelligencePage />} />
-            <Route path="calendar" element={<CalendarPage />} />
-            <Route path="real-estate" element={<RealEstatePage />} />
-            <Route path="workspace" element={<WorkspacePage />} />
-            <Route path="data" element={<DataPage />} />
-            <Route path="account" element={<AccountPage />} />
-            <Route path="login" element={<LoginPage />} />
-            <Route path="auth/callback" element={<AuthCallbackPage />} />
-            <Route path="*" element={<NotFoundPage />} />
-          </Route>
-        </Routes>
-      </TourProvider>
-    </CurrencyProvider>
+      <ThemeProvider>
+        <CurrencyProvider>
+          <TourProvider available={available}>
+            <Routes>
+              <Route element={<Layout />}>
+              <Route index element={<DefaultLandingRoute />} />
+              <Route path="markets" element={<ExplorerPage />} />
+              <Route path="asset/:id" element={<AssetPage />} />
+              <Route path="compare" element={<ComparePage />} />
+              <Route path="watchlists" element={<WatchlistsPage />} />
+              <Route path="intelligence" element={<IntelligencePage />} />
+              <Route path="calendar" element={<CalendarPage />} />
+              <Route path="real-estate" element={<RealEstatePage />} />
+              <Route path="workspace" element={<WorkspacePage />} />
+              <Route path="data" element={<DataPage />} />
+              <Route path="account" element={<AccountPage />} />
+              <Route path="login" element={<LoginPage />} />
+              <Route path="auth/callback" element={<AuthCallbackPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Routes>
+        </TourProvider>
+      </CurrencyProvider>
+    </ThemeProvider>
   </AuthProvider>
   );
 }

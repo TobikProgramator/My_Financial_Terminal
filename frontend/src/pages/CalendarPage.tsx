@@ -62,6 +62,13 @@ export function CalendarPage() {
                 {(indicators.data?.items ?? []).map((i) => (
                   <IndicatorTile key={i.id} ind={i} active={i.id === indicatorId} onClick={() => set("indicator", i.id)} />
                 ))}
+                {/* fillers complete the last row (2 columns on phones, 3 from sm) */}
+                {Array.from({ length: (2 - ((indicators.data?.items.length ?? 0) % 2)) % 2 }, (_, k) => (
+                  <div key={`f2-${k}`} aria-hidden className="bg-panel sm:hidden" />
+                ))}
+                {Array.from({ length: (3 - ((indicators.data?.items.length ?? 0) % 3)) % 3 }, (_, k) => (
+                  <div key={`f3-${k}`} aria-hidden className="hidden bg-panel sm:block" />
+                ))}
               </div>
             )}
           </Panel>

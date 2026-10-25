@@ -1,5 +1,5 @@
 import type { CompareOptions,
-  AccountDetail, AuthConfig, AuthMeResponse, CalendarEvent, Comparison, Dashboard, History, Indicator,
+  AccountDetail, ChartLayout, Drawing, AuthConfig, AuthMeResponse, CalendarEvent, Comparison, Dashboard, History, Indicator,
   InstrumentDetail, InstrumentSummary, ListingDetail, ListingFreshness, ListingProviderStatus, ListingQuery, ListingSearch,
   Article, ArticleDetail, Briefing, FeedParams, FeedResponse, FeedView, HousingFinance, Meta, NewsPrefs, NewsSource, NewsItem, Note, RealEstateOverview, RegionDetail, RentalAnalysis, SavedComparison, SavedProperty,
   SearchResult, UserDataExport, UserPreferences, UserProfile, Watchlist,
@@ -128,6 +128,10 @@ export const api = {
   updateNote: (id: number, n: { title: string; body: string; instrument_id?: string | null }) =>
     request<Note>(`/workspace/notes/${id}`, { method: "PUT", body: json(n) }),
   deleteNote: (id: number) => request<void>(`/workspace/notes/${id}`, { method: "DELETE" }),
+  chartLayout: (instrumentId: string) => request<ChartLayout>(`/workspace/charts/${encodeURIComponent(instrumentId)}`),
+  saveChartLayout: (instrumentId: string, body: { drawings: Drawing[]; settings: ChartLayout["settings"]; base_revision: number },
+                    keepalive = false) =>
+    request<ChartLayout>(`/workspace/charts/${encodeURIComponent(instrumentId)}`, { method: "PUT", body: json(body), keepalive }),
   resetDemo: () => request<{ status: string }>("/demo/reset", { method: "POST" }),
 
   authConfig: () => request<AuthConfig>("/auth/config"),

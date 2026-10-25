@@ -256,6 +256,9 @@ class User(Base):
     notes: Mapped[list["ResearchNote"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    chart_layouts: Mapped[list["ChartLayout"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
 
 class UserPreferences(Base):
@@ -354,6 +357,28 @@ class ResearchNote(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
     user: Mapped[User | None] = relationship(back_populates="notes")
+
+
+class ChartLayout(Base):
+    """A user's drawings and annotations on one instrument's chart. Guests share user_id NULL.
+
+    Anchors are stored in chart coordinates (unix time, price in the instrument's quote units), so
+    drawings stay put across ranges, intervals and chart types. ``revision`` guards against two tabs
+    silently overwriting each other.
+    """
+
+    __tablename__ = "chart_layouts"
+    __table_args__ = (UniqueConstraint("user_id", "instrument_id", name="uq_chart_layout"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    instrument_id: Mapped[str] = mapped_column(ForeignKey("instruments.id", ondelete="CASCADE"), index=True)
+    drawings: Mapped[list] = mapped_column(JSON, default=list)
+    settings: Mapped[dict] = mapped_column(JSON, default=dict)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    user: Mapped[User | None] = relationship(back_populates="chart_layouts")
 
 
 class ProviderCache(Base):
