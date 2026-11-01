@@ -28,7 +28,8 @@ from app.services import realestate as re_service
 from tests.test_real_only import fresh_session
 
 TOKEN = "rp_live_SECRET_token_123"
-HEADERS = {"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "87", "X-RateLimit-Reset": "2026-11-01T00:00:00Z",
+# The reset must stay in the future: once it passes, the stored quota counts as stale and the reserve no longer applies.
+HEADERS = {"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "87", "X-RateLimit-Reset": "2099-01-01T00:00:00Z",
            "X-Request-Id": "req-1"}
 
 
