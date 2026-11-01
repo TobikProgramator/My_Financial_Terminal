@@ -182,7 +182,8 @@ def save_layout(
         guest = _guest_id(guest_cookie)
         if guest is None:
             guest = uuid.uuid4().hex
-            response.set_cookie(GUEST_COOKIE, _sign(guest), max_age=GUEST_MAX_AGE, httponly=True, samesite="lax", path="/")
+            response.set_cookie(GUEST_COOKIE, _sign(guest), max_age=GUEST_MAX_AGE, httponly=True, samesite="lax",
+                                path="/")
     where, owner_cols = _owner(user, guest)
     drawings = [d.model_dump() for d in body.drawings]
     settings = body.settings.model_dump()
