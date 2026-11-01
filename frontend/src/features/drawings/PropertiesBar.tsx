@@ -33,7 +33,7 @@ function Pop({ label, trigger, children }: { label: string; trigger: ReactNode; 
         {trigger}
       </button>
       {open && (
-        <div role="dialog" aria-label={label} className="glass absolute bottom-full left-1/2 z-30 mb-2 -translate-x-1/2 rounded-[8px] p-1.5">
+        <div role="dialog" aria-label={label} className="glass absolute bottom-full left-1/2 z-30 mb-2 w-max -translate-x-1/2 rounded-[8px] p-1.5">
           {children(() => setOpen(false))}
         </div>
       )}
