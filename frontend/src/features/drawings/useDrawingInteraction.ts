@@ -19,6 +19,8 @@ export interface InteractionOptions {
   setDraft: (d: Drawing | null) => void;
   /** a drawing tool finished: go back to the cursor */
   done: () => void;
+  /** style overrides for new drawings of a type (e.g. the colour picked while a tool is active) */
+  styleFor?: (type: DrawingType) => Partial<Drawing["style"]> | undefined;
   /** open the text editor for a new or existing text-bearing drawing */
   editText: (d: Drawing, isNew: boolean) => void;
 }
@@ -82,7 +84,7 @@ export function useDrawingInteraction(o: InteractionOptions) {
     };
 
     const finish = (draft: Drawing) => {
-      const { store, select, setDraft, done, editText } = opts.current;
+      const { store, setDraft, done, editText } = opts.current;
       const def = TOOLS[draft.type];
       const pts = layer.toPxAll(draft.points);
       // a zero-size line or box is almost always a stray click; don't keep it
@@ -95,13 +97,12 @@ export function useDrawingInteraction(o: InteractionOptions) {
         editText(draft, true);
       } else {
         store.commit([...store.drawings, draft]);
-        select(draft.id);
       }
       done();
     };
 
     const blank = (type: DrawingType, points: Anchor[]): Drawing => ({
-      id: newId(), type, points, style: defaultStyle(type), text: "", emoji: type === "emoji" ? opts.current.emoji : "",
+      id: newId(), type, points, style: { ...defaultStyle(type), ...opts.current.styleFor?.(type) }, text: "", emoji: type === "emoji" ? opts.current.emoji : "",
       visible: true, locked: false,
     });
 
@@ -205,7 +206,7 @@ export function useDrawingInteraction(o: InteractionOptions) {
       const g = gesture.current;
       if (!g) return;
       el.releasePointerCapture?.(e.pointerId);
-      const { store, select, setDraft, done } = opts.current;
+      const { store, setDraft } = opts.current;
       if (g.kind === "move") {
         gesture.current = null;
         store.endGesture();
@@ -219,9 +220,8 @@ export function useDrawingInteraction(o: InteractionOptions) {
         if (anchors.length >= 2) {
           const d = { ...g.draft, points: anchors };
           store.commit([...store.drawings, d]);
-          select(d.id);
         }
-        done();
+        // freehand stays armed so strokes can follow one another; Esc or another tool ends it
         return;
       }
       // press-drag-release places the second point; a plain click waits for the next click

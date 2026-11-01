@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { PriceChart } from "@/components/charts/PriceChart";
 import { Button, Panel } from "@/components/ui";
 import type { LayerState } from "./layer";
-import { newId, TOOLS, type Drawing, type DrawingStyle, type Tool } from "./model";
+import { defaultStyle, newId, TOOLS, type Drawing, type DrawingStyle, type DrawingType, type Tool } from "./model";
 import { PropertiesBar } from "./PropertiesBar";
 import { DrawingToolbar } from "./Toolbar";
 import { useChartDrawings, type ChartDrawings } from "./useChartDrawings";
@@ -100,6 +100,8 @@ export function ChartWorkspace({ instrumentId, symbol, title, actions, tour, cha
   const [handle, setHandle] = useState<ChartHandle | null>(null);
   const [tool, setTool] = useState<Tool>("crosshair");
   const [emoji, setEmoji] = useState("🚩");
+  // colour/width picked while a tool is armed; applies to the next drawings of that type
+  const [toolStyle, setToolStyle] = useState<Partial<Record<DrawingType, Partial<DrawingStyle>>>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Drawing | null>(null);
@@ -142,7 +144,8 @@ export function ChartWorkspace({ instrumentId, symbol, title, actions, tour, cha
 
   const { cancelDraft } = useDrawingInteraction({
     handle, enabled: expanded && store.ready && !editing, tool, emoji, store, selectedId,
-    select, setHover: setHoverId, setDraft, done: () => setTool("crosshair"), editText,
+    select, setHover: setHoverId, setDraft, done: () => {}, editText, // tools stay armed; Esc or another tool ends them
+    styleFor: (t) => toolStyle[t],
   });
 
   const annotations: LayerState = useMemo(() => ({
@@ -287,6 +290,7 @@ export function ChartWorkspace({ instrumentId, symbol, title, actions, tour, cha
     setEditing(null);
   };
 
+  const isDrawingTool = (t: Tool): t is DrawingType => t in TOOLS;
   const activeTool = tool in TOOLS ? TOOLS[tool as keyof typeof TOOLS] : null;
 
   return (
@@ -347,6 +351,12 @@ export function ChartWorkspace({ instrumentId, symbol, title, actions, tour, cha
                       onStyle={(patch: Partial<DrawingStyle>) => updateSelected((d) => ({ ...d, style: { ...d.style, ...patch } }))}
                       onPatch={(patch) => updateSelected((d) => ({ ...d, ...patch }))}
                       onEditText={() => editText(selected, false)} onDuplicate={duplicate} onDelete={remove} />
+                  ) : isDrawingTool(tool) && !editing ? (
+                    <PropertiesBar
+                      drawing={{ id: `tool-${tool}`, type: tool, points: [], text: "", emoji: "", visible: true, locked: false,
+                                 style: { ...defaultStyle(tool), ...toolStyle[tool] } }}
+                      onStyle={(patch: Partial<DrawingStyle>) => setToolStyle((m) => ({ ...m, [tool]: { ...m[tool], ...patch } }))}
+                      onPatch={() => {}} onEditText={() => {}} onDuplicate={() => {}} onDelete={() => {}} />
                   ) : activeTool && !editing ? (
                     <p role="status" className="glass rounded-[8px] px-2.5 py-1 text-[12px] text-ink-2">
                       <span className="text-ink">{activeTool.label}</span> · {activeTool.hint} · Esc to cancel
