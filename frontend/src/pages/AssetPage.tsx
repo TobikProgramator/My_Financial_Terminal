@@ -135,7 +135,6 @@ export function AssetPage() {
           <ChartWorkspace
             instrumentId={d.id}
             symbol={d.symbol}
-            interval={opts.interval}
             tour="asset-chart"
             title={isYield ? "Yield history" : "Price history"}
             actions={

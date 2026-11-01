@@ -4,7 +4,7 @@ import { dayToUnix, defaultStyle, TimeMap, type Drawing } from "./model";
 
 const DAY = 86_400;
 const drawing = (type: Drawing["type"], points: Drawing["points"], extra: Partial<Drawing> = {}): Drawing => ({
-  id: "x", type, points, style: defaultStyle(type), text: "", emoji: "", visible: true, locked: false, interval: "D", ...extra,
+  id: "x", type, points, style: defaultStyle(type), text: "", emoji: "", visible: true, locked: false, ...extra,
 });
 
 describe("TimeMap", () => {

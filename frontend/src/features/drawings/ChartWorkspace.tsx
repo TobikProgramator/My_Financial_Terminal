@@ -83,11 +83,10 @@ function TextEditor({ at, initial, label, onChange, onDone, onCancel }: {
  * panel (driven by `?chart=expanded`, so Back exits), so the chart instance, its range, interval,
  * indicators and view survive the switch untouched.
  */
-export function ChartWorkspace({ instrumentId, symbol, interval, title, actions, tour, chart, placeholder, footer }: {
+export function ChartWorkspace({ instrumentId, symbol, title, actions, tour, chart, placeholder, footer }: {
   instrumentId: string;
   /** shown with the title in the workspace, where the page header is out of view */
   symbol: string;
-  interval: Drawing["interval"];
   title: ReactNode;
   actions: ReactNode;
   tour?: string;
@@ -142,7 +141,7 @@ export function ChartWorkspace({ instrumentId, symbol, interval, title, actions,
   }, [store]);
 
   const { cancelDraft } = useDrawingInteraction({
-    handle, enabled: expanded && store.ready && !editing, tool, emoji, interval, store, selectedId,
+    handle, enabled: expanded && store.ready && !editing, tool, emoji, store, selectedId,
     select, setHover: setHoverId, setDraft, done: () => setTool("crosshair"), editText,
   });
 
@@ -171,8 +170,9 @@ export function ChartWorkspace({ instrumentId, symbol, interval, title, actions,
 
   const duplicate = useCallback(() => {
     if (!selected || !handle) return;
+    // nudge the copy off the original, wherever it is (it may be scrolled out of view or off-screen)
     const { w, h } = handle.layer.paneSize();
-    const from = { x: w / 2, y: h / 2 };
+    const from = handle.layer.toPx(selected.points[0]) ?? { x: w / 2, y: h / 2 };
     const copy: Drawing = { ...selected, id: newId(), locked: false, visible: true,
                             points: handle.layer.shift(selected.points, from, { x: from.x + 24, y: from.y - 24 }) };
     store.commit([...store.drawings, copy]);

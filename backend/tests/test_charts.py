@@ -91,3 +91,30 @@ def test_layouts_are_private_and_exported_and_deleted(client):
         owners = {r.user_id for r in s.query(m.ChartLayout).filter(m.ChartLayout.instrument_id == "SPX")}
     assert alice_id not in owners  # removed with the account
     assert len(bob.get("/api/workspace/charts/SPX").json()["drawings"]) == 1
+
+
+def test_guest_layouts_are_not_shared_between_visitors(client):
+    one, two = TestClient(app), TestClient(app)
+    assert one.get("/api/workspace/charts/SPX").json()["drawings"] == []
+    r = one.put("/api/workspace/charts/SPX", json={"drawings": [drawing("g1")], "base_revision": 0})
+    assert r.status_code == 200 and r.json()["revision"] == 1
+    assert [d["id"] for d in one.get("/api/workspace/charts/SPX").json()["drawings"]] == ["g1"]
+    assert two.get("/api/workspace/charts/SPX").json()["drawings"] == []
+    # the second visitor starts at revision 0 on their own layout and cannot clobber the first
+    second = two.put("/api/workspace/charts/SPX", json={"drawings": [drawing("g2")], "base_revision": 0})
+    assert second.status_code == 200
+    assert [d["id"] for d in one.get("/api/workspace/charts/SPX").json()["drawings"]] == ["g1"]
+    # a forged cookie is ignored rather than trusted as someone else's id
+    forged = TestClient(app, cookies={"tsfi_guest": "not-a-uuid"})
+    assert forged.get("/api/workspace/charts/SPX").json()["drawings"] == []
+
+
+def test_second_first_save_conflicts_and_legacy_interval_is_accepted(client):
+    c = user_client(client, "race@example.com")
+    body = {"drawings": [{**drawing("a"), "interval": "W"}], "base_revision": 0}  # legacy field
+    assert c.put("/api/workspace/charts/SPX", json=body).status_code == 200
+    assert "interval" not in c.get("/api/workspace/charts/SPX").json()["drawings"][0]
+    # another tab that also opened at revision 0
+    assert c.put("/api/workspace/charts/SPX", json={"drawings": [], "base_revision": 0}).status_code == 409
+    assert c.put("/api/workspace/charts/SPX", json={"drawings": [], "base_revision": 5}).status_code == 409
+    assert c.put("/api/workspace/charts/SPX", json={"drawings": [], "base_revision": 1}).json()["revision"] == 2

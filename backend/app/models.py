@@ -360,7 +360,7 @@ class ResearchNote(Base):
 
 
 class ChartLayout(Base):
-    """A user's drawings and annotations on one instrument's chart. Guests share user_id NULL.
+    """A user's drawings and annotations on one instrument's chart. Guests are keyed by guest_id (a cookie).
 
     Anchors are stored in chart coordinates (unix time, price in the instrument's quote units), so
     drawings stay put across ranges, intervals and chart types. ``revision`` guards against two tabs
@@ -368,10 +368,14 @@ class ChartLayout(Base):
     """
 
     __tablename__ = "chart_layouts"
-    __table_args__ = (UniqueConstraint("user_id", "instrument_id", name="uq_chart_layout"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "instrument_id", name="uq_chart_layout"),
+        UniqueConstraint("guest_id", "instrument_id", name="uq_chart_layout_guest"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    guest_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     instrument_id: Mapped[str] = mapped_column(ForeignKey("instruments.id", ondelete="CASCADE"), index=True)
     drawings: Mapped[list] = mapped_column(JSON, default=list)
     settings: Mapped[dict] = mapped_column(JSON, default=dict)

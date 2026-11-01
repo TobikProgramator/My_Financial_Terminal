@@ -1,15 +1,19 @@
 """Chart layouts: the user's drawings and annotations on an instrument chart.
 
-One layout per (user, instrument); guests share user_id NULL like the rest of the workspace.
-Saves replace the whole layout and carry the revision they were based on, so a stale tab gets a
-409 instead of silently overwriting newer work.
+One layout per (owner, instrument). The owner is the signed-in user, or for guests a random id kept
+in a cookie, so anonymous visitors never see each other's drawings. Saves replace the whole layout
+and carry the revision they were based on, so a stale tab gets a 409 instead of silently
+overwriting newer work; the check is part of the UPDATE itself, so concurrent saves cannot both win.
 """
 
+import re
+import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models as m
@@ -31,6 +35,10 @@ POINTS: dict[str, tuple[int, int]] = {
     "channel": (3, 3), "brush": (2, 2000),
 }
 MAX_DRAWINGS = 400
+GUEST_COOKIE = "tsfi_guest"
+GUEST_MAX_AGE = 365 * 86400
+_UUID = re.compile(r"^[0-9a-f]{32}$")
+CONFLICT = "These drawings were changed elsewhere since this chart was opened."
 
 
 class Anchor(BaseModel):
@@ -58,7 +66,14 @@ class Drawing(BaseModel):
     emoji: str = Field(default="", max_length=16)
     visible: bool = True
     locked: bool = False
-    interval: Literal["D", "W", "M"] = "D"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_legacy(cls, data):
+        # drawings saved before the per-interval field was removed still carry it
+        if isinstance(data, dict) and "interval" in data:
+            data = {k: v for k, v in data.items() if k != "interval"}
+        return data
 
     @model_validator(mode="after")
     def _shape(self):
@@ -89,9 +104,22 @@ class LayoutIn(BaseModel):
         return self
 
 
-def _find(session: Session, iid: str, user: m.User | None) -> m.ChartLayout | None:
-    owner = m.ChartLayout.user_id == user.id if user else m.ChartLayout.user_id.is_(None)
-    return session.scalars(select(m.ChartLayout).where(owner, m.ChartLayout.instrument_id == iid)).first()
+def _guest_id(raw: str | None) -> str | None:
+    return raw if raw and _UUID.match(raw) else None
+
+
+def _owner(user: m.User | None, guest: str | None):
+    """(column filter, column values) identifying whose layout this is."""
+    if user:
+        return m.ChartLayout.user_id == user.id, {"user_id": user.id}
+    return m.ChartLayout.guest_id == guest, {"guest_id": guest}
+
+
+def _find(session: Session, iid: str, user: m.User | None, guest: str | None) -> m.ChartLayout | None:
+    if user is None and guest is None:
+        return None
+    where, _ = _owner(user, guest)
+    return session.scalars(select(m.ChartLayout).where(where, m.ChartLayout.instrument_id == iid)).first()
 
 
 def _out(iid: str, row: m.ChartLayout | None) -> dict:
@@ -119,29 +147,53 @@ def get_layout(
     instrument_id: str,
     session: Session = Depends(get_session),
     user: m.User | None = Depends(auth.get_current_user_optional),
+    guest: str | None = Cookie(default=None, alias=GUEST_COOKIE),
 ):
     iid = _instrument(session, instrument_id)
-    return _out(iid, _find(session, iid, user))
+    return _out(iid, _find(session, iid, user, _guest_id(guest)))
 
 
 @router.put("/workspace/charts/{instrument_id}")
 def save_layout(
     instrument_id: str,
     body: LayoutIn,
+    response: Response,
     session: Session = Depends(get_session),
     user: m.User | None = Depends(auth.get_current_user_optional),
+    guest_cookie: str | None = Cookie(default=None, alias=GUEST_COOKIE),
 ):
     iid = _instrument(session, instrument_id)
-    row = _find(session, iid, user)
-    current = row.revision if row else 0
-    if body.base_revision != current:
-        raise HTTPException(409, "These drawings were changed elsewhere since this chart was opened.")
-    if row is None:
-        row = m.ChartLayout(user_id=user.id if user else None, instrument_id=iid, revision=0)
-        session.add(row)
-    row.drawings = [d.model_dump() for d in body.drawings]
-    row.settings = body.settings.model_dump()
-    row.revision = current + 1
+    guest = None
+    if user is None:
+        guest = _guest_id(guest_cookie)
+        if guest is None:
+            guest = uuid.uuid4().hex
+            response.set_cookie(GUEST_COOKIE, guest, max_age=GUEST_MAX_AGE, httponly=True, samesite="lax", path="/")
+    where, owner_cols = _owner(user, guest)
+    drawings = [d.model_dump() for d in body.drawings]
+    settings = body.settings.model_dump()
+
+    if body.base_revision == 0:
+        # first save: the unique (owner, instrument) constraint decides a race between two tabs
+        row = _find(session, iid, user, guest)
+        if row is None:
+            session.add(m.ChartLayout(
+                instrument_id=iid, drawings=drawings, settings=settings, revision=1, **owner_cols))
+            try:
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                raise HTTPException(409, CONFLICT) from None
+            return _out(iid, _find(session, iid, user, guest))
+
+    # compare-and-swap: only the save that matches the stored revision updates the row
+    res = session.execute(
+        update(m.ChartLayout)
+        .where(where, m.ChartLayout.instrument_id == iid, m.ChartLayout.revision == body.base_revision)
+        .values(drawings=drawings, settings=settings, revision=body.base_revision + 1)
+    )
     session.commit()
-    session.refresh(row)
-    return _out(iid, row)
+    if res.rowcount != 1:
+        raise HTTPException(409, CONFLICT)
+    session.expire_all()
+    return _out(iid, _find(session, iid, user, guest))

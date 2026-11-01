@@ -735,7 +735,7 @@ export type Dash = "solid" | "dashed" | "dotted";
 export interface DrawingStyle { color: string; width: 1 | 2 | 3 | 4; dash: Dash; fill: number; font_size: number }
 export interface Drawing {
   id: string; type: DrawingType; points: Anchor[]; style: DrawingStyle; text: string; emoji: string;
-  visible: boolean; locked: boolean; interval: "D" | "W" | "M";
+  visible: boolean; locked: boolean;
 }
 export interface ChartLayout {
   instrument_id: string; drawings: Drawing[]; settings: { drawings_hidden: boolean }; revision: number;

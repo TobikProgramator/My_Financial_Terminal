@@ -12,7 +12,6 @@ export interface InteractionOptions {
   enabled: boolean;
   tool: Tool;
   emoji: string;
-  interval: Drawing["interval"];
   store: ChartDrawings;
   selectedId: string | null;
   select: (id: string | null) => void;
@@ -103,7 +102,7 @@ export function useDrawingInteraction(o: InteractionOptions) {
 
     const blank = (type: DrawingType, points: Anchor[]): Drawing => ({
       id: newId(), type, points, style: defaultStyle(type), text: "", emoji: type === "emoji" ? opts.current.emoji : "",
-      visible: true, locked: false, interval: opts.current.interval,
+      visible: true, locked: false,
     });
 
     const onDown = (e: PointerEvent) => {

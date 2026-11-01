@@ -12,6 +12,8 @@ import type { ChartLayout, Drawing } from "@/lib/types";
 export type SaveStatus = "loading" | "load-error" | "idle" | "pending" | "saving" | "saved" | "error" | "conflict";
 
 interface Doc { iid: string; drawings: Drawing[]; hidden: boolean }
+/** one undo step: hiding all drawings is undoable like any edit */
+interface Snap { drawings: Drawing[]; hidden: boolean }
 interface Backup { base_revision: number; drawings: Drawing[]; hidden: boolean; at: string }
 
 const SAVE_DELAY = 700;
@@ -56,8 +58,8 @@ export function useChartDrawings(instrumentId: string): ChartDrawings {
   });
 
   const [doc, setDoc] = useState<Doc | null>(null);
-  const [past, setPast] = useState<Drawing[][]>([]);
-  const [future, setFuture] = useState<Drawing[][]>([]);
+  const [past, setPast] = useState<Snap[]>([]);
+  const [future, setFuture] = useState<Snap[]>([]);
   const [status, setStatus] = useState<SaveStatus>("loading");
   const [error, setError] = useState<string | null>(null);
   const docRef = useRef<Doc | null>(null);
@@ -185,7 +187,7 @@ export function useChartDrawings(instrumentId: string): ChartDrawings {
   }, [instrumentId, save]);
 
   const current = doc && doc.iid === instrumentId.toUpperCase() ? doc : null;
-  const record = useCallback((prev: Drawing[]) => {
+  const record = useCallback((prev: Snap) => {
     setPast((p) => [...p.slice(-(HISTORY_LIMIT - 1)), prev]);
     setFuture([]);
   }, []);
@@ -193,7 +195,7 @@ export function useChartDrawings(instrumentId: string): ChartDrawings {
   const commit = useCallback((next: Drawing[]) => {
     const d = docRef.current;
     if (!d) return;
-    record(d.drawings);
+    record({ drawings: d.drawings, hidden: d.hidden });
     apply({ ...d, drawings: next });
   }, [apply, record]);
 
@@ -213,7 +215,7 @@ export function useChartDrawings(instrumentId: string): ChartDrawings {
     gestureStart.current = null;
     const d = docRef.current;
     if (!start || !d || start === d.drawings) return;
-    record(start);
+    record({ drawings: start, hidden: d.hidden });
     apply(d);
   }, [apply, record]);
 
@@ -222,8 +224,8 @@ export function useChartDrawings(instrumentId: string): ChartDrawings {
     if (!d || !past.length) return;
     const prev = past[past.length - 1];
     setPast((p) => p.slice(0, -1));
-    setFuture((f) => [d.drawings, ...f]);
-    apply({ ...d, drawings: prev });
+    setFuture((f) => [{ drawings: d.drawings, hidden: d.hidden }, ...f]);
+    apply({ ...d, ...prev });
   }, [apply, past]);
 
   const redo = useCallback(() => {
@@ -231,14 +233,16 @@ export function useChartDrawings(instrumentId: string): ChartDrawings {
     if (!d || !future.length) return;
     const [next, ...rest] = future;
     setFuture(rest);
-    setPast((p) => [...p, d.drawings]);
-    apply({ ...d, drawings: next });
+    setPast((p) => [...p, { drawings: d.drawings, hidden: d.hidden }]);
+    apply({ ...d, ...next });
   }, [apply, future]);
 
   const setHidden = useCallback((hidden: boolean) => {
     const d = docRef.current;
-    if (d) apply({ ...d, hidden });
-  }, [apply]);
+    if (!d || d.hidden === hidden) return;
+    record({ drawings: d.drawings, hidden: d.hidden });
+    apply({ ...d, hidden });
+  }, [apply, record]);
 
   const retry = useCallback(() => {
     setStatus("pending");
@@ -259,7 +263,7 @@ export function useChartDrawings(instrumentId: string): ChartDrawings {
     // a restored backup wins over what is on screen only when the conflict came from loading it
     const drawings = backup ? backup.drawings : d.drawings;
     const hidden = backup ? backup.hidden : d.hidden;
-    if (backup) record(d.drawings);
+    if (backup) record({ drawings: d.drawings, hidden: d.hidden });
     setError(null);
     setStatus("idle");
     apply({ iid: d.iid, drawings, hidden });
