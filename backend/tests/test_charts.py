@@ -107,6 +107,11 @@ def test_guest_layouts_are_not_shared_between_visitors(client):
     # a forged cookie is ignored rather than trusted as someone else's id
     forged = TestClient(app, cookies={"tsfi_guest": "not-a-uuid"})
     assert forged.get("/api/workspace/charts/SPX").json()["drawings"] == []
+    # a well-formed id with no valid signature is rejected too, so another guest's id can't be claimed
+    victim = one.cookies.get("tsfi_guest").split(".")[0]
+    for bad in (victim, victim + ".deadbeef"):
+        c = TestClient(app, cookies={"tsfi_guest": bad})
+        assert c.get("/api/workspace/charts/SPX").json()["drawings"] == []
 
 
 def test_second_first_save_conflicts_and_legacy_interval_is_accepted(client):

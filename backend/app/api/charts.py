@@ -6,6 +6,8 @@ and carry the revision they were based on, so a stale tab gets a 409 instead of 
 overwriting newer work; the check is part of the UPDATE itself, so concurrent saves cannot both win.
 """
 
+import hashlib
+import hmac
 import re
 import uuid
 from typing import Literal
@@ -17,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models as m
+from app.config import get_settings
 from app.db import get_session
 from app.services import auth
 
@@ -104,8 +107,19 @@ class LayoutIn(BaseModel):
         return self
 
 
+def _sign(guest: str) -> str:
+    key = get_settings().session_secret_key.encode()
+    return f"{guest}.{hmac.new(key, guest.encode(), hashlib.sha256).hexdigest()}"
+
+
 def _guest_id(raw: str | None) -> str | None:
-    return raw if raw and _UUID.match(raw) else None
+    """Return the guest id from a signed cookie, or None if missing/forged."""
+    if not raw or "." not in raw:
+        return None
+    guest, _, _sig = raw.partition(".")
+    if not _UUID.match(guest) or not hmac.compare_digest(raw, _sign(guest)):
+        return None
+    return guest
 
 
 def _owner(user: m.User | None, guest: str | None):
@@ -168,7 +182,7 @@ def save_layout(
         guest = _guest_id(guest_cookie)
         if guest is None:
             guest = uuid.uuid4().hex
-            response.set_cookie(GUEST_COOKIE, guest, max_age=GUEST_MAX_AGE, httponly=True, samesite="lax", path="/")
+            response.set_cookie(GUEST_COOKIE, _sign(guest), max_age=GUEST_MAX_AGE, httponly=True, samesite="lax", path="/")
     where, owner_cols = _owner(user, guest)
     drawings = [d.model_dump() for d in body.drawings]
     settings = body.settings.model_dump()
@@ -192,8 +206,9 @@ def save_layout(
         .where(where, m.ChartLayout.instrument_id == iid, m.ChartLayout.revision == body.base_revision)
         .values(drawings=drawings, settings=settings, revision=body.base_revision + 1)
     )
-    session.commit()
     if res.rowcount != 1:
+        session.rollback()
         raise HTTPException(409, CONFLICT)
+    session.commit()
     session.expire_all()
     return _out(iid, _find(session, iid, user, guest))
