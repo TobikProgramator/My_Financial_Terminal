@@ -379,7 +379,8 @@ def arad_provider(session: Session, settings: Settings) -> ARADProvider:
         select(m.SeriesMetadata).where(m.SeriesMetadata.source_id == "cnb_arad")) if r.update_date}
     have = set(session.scalars(select(m.IndicatorObservation.indicator_id).where(
         m.IndicatorObservation.source_id == "cnb_arad").distinct()))
-    return ARADProvider(settings.cnb_arad_api_key, known, have, timeout=max(settings.http_timeout_seconds, 20.0))
+    # /indicators and /data can take a minute to answer, so ARAD gets a longer timeout than other providers.
+    return ARADProvider(settings.cnb_arad_api_key, known, have, timeout=max(settings.http_timeout_seconds, 90.0))
 
 
 def alpha_vantage_provider(session: Session, settings: Settings, today: date | None = None) -> Provider | None:
