@@ -1,6 +1,6 @@
 <div align="center">
 
-# TS Financial Intelligence
+# My Financial Intelligence
 
 **One place to understand the financial world.**
 
