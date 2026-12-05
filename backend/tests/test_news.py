@@ -26,7 +26,8 @@ from app.services.news_rank import WEIGHTS, UserContext, recency, score
 from tests.test_real_only import fresh_session
 
 KEY = "fh-SECRET-key-555"
-NOW = datetime(2026, 10, 25, 12, 0)
+# Relative to the real clock: ingestion prunes news older than the retention window measured from now.
+NOW = datetime.now(UTC).replace(tzinfo=None, minute=0, second=0, microsecond=0)
 
 
 def fh_item(i: int, **kw) -> dict:
