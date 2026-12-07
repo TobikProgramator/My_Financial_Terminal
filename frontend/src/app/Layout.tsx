@@ -128,6 +128,7 @@ export function Layout() {
   const mode = meta.data?.mode ?? "demo";
   const demo = mode === "demo";
   const errors = meta.data?.provider_errors ?? [];
+  const stale = !demo && !!meta.data?.as_of_stale;
   const tourDone = tour.status === "completed" || tour.status === "skipped";
 
   return (
@@ -282,11 +283,13 @@ export function Layout() {
                 to="/data"
                 data-tour="demo-indicator"
                 data-tip-pos="bottom"
-                data-tip={demo
+                data-tip={(stale
+                  ? `Most prices are from ${fmtDate(meta.data?.as_of)}, ${meta.data?.as_of_age_days} days ago: the data hasn't been refreshed since. Open Data & sources for details. `
+                  : "") + (demo
                   ? "All prices, news, macro figures and property data are simulated. No real source is connected."
                   : mode === "mixed"
                     ? `Real end-of-day and official data from ${meta.data?.real_sources.length ?? 0} sources; everything else is simulated and labelled. Nothing here is real time.`
-                    : "All series come from real end-of-day or official sources. Nothing here is real time."}
+                    : "All series come from real end-of-day or official sources. Nothing here is real time.")}
                 className={clsx("flex items-center gap-2 rounded-[6px] border px-2 py-1 text-[12px] font-medium",
                   demo ? "demo-hatch border-demo/40 text-demo" : "border-line-strong text-ink")}
               >
@@ -296,6 +299,9 @@ export function Layout() {
                 <span className="hidden font-normal text-ink-2 lg:inline">
                   {demo ? "Simulated" : mode === "mixed" ? "End of day + simulated" : "End of day"}{meta.data?.as_of ? ` · as of ${fmtDate(meta.data.as_of)}` : ""}
                 </span>
+                {stale && (
+                  <span className="rounded-[4px] border border-down/50 px-1 text-[11px] text-ink">Stale</span>
+                )}
                 {errors.length > 0 && (
                   <span className="rounded-[4px] border border-down/50 px-1 text-[11px] text-ink">
                     {errors.length} source{errors.length === 1 ? "" : "s"} failed

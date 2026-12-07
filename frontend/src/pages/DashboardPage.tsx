@@ -101,7 +101,11 @@ export function DashboardPage() {
         <div>
           <h1 className="page-title">Market overview</h1>
           <p className="text-[12px] text-muted">
-            {data ? <>Close of {fmtDate(data.as_of)} · {data.breadth.up} instruments up, {data.breadth.down} down</> : "Loading…"}
+            {data ? <>
+              Close of {fmtDate(data.as_of)}
+              {data.as_of_stale && <span className="text-down"> · {data.as_of_age_days} days old, not refreshed since</span>}
+              {" "}· {data.breadth.up} instruments up, {data.breadth.down} down
+            </> : "Loading…"}
           </p>
         </div>
         <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
@@ -145,7 +149,7 @@ export function DashboardPage() {
         <Panel title="Market snapshot" tour="dash-snapshot">
           {isLoading || !data ? <LoadingRows rows={8} /> : (
             <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-2 xl:grid-cols-3">
-              {GROUPS.map((g) => <SnapshotGroup key={g.key} label={g.label} rows={data.snapshot[g.key] ?? []} />)}
+              {GROUPS.map((g) => <SnapshotGroup key={g.key} label={g.label} rows={data.snapshot[g.key] ?? []} asOf={data.as_of} />)}
             </div>
           )}
         </Panel>
@@ -247,7 +251,7 @@ function MarketChart({ className }: { className?: string }) {
   );
 }
 
-function SnapshotGroup({ label, rows }: { label: string; rows: InstrumentSummary[] }) {
+function SnapshotGroup({ label, rows, asOf }: { label: string; rows: InstrumentSummary[]; asOf: string | null }) {
   const navigate = useNavigate();
   const { formatQuote, quoteConverted, quoteUnit } = useCurrency();
   return (
@@ -268,6 +272,10 @@ function SnapshotGroup({ label, rows }: { label: string; rows: InstrumentSummary
                 className="num px-2 py-1 text-right whitespace-nowrap text-ink"
                 title={quoteConverted(r) ? `${fmtLevel(r.last)} ${r.currency} native` : undefined}
               >
+                {/* a close older than the page's date says so: its source publishes later, or failed */}
+                {r.as_of && asOf && r.as_of < asOf && (
+                  <span className="mr-1.5 text-[11px] text-muted" title={`Last close ${fmtDate(r.as_of)}`}>{fmtDate(r.as_of, false)}</span>
+                )}
                 {formatQuote(r.last, r, { showSymbol: false })}<span className="ml-1 text-[11px] text-muted">{quoteUnit(r)}</span>
               </td>
               <td className="w-[70px] px-2 py-1 text-right"><Delta value={r.perf["1D"]} quoteType={r.quote_type} /></td>

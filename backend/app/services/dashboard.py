@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app import models as m
 from app.services import analytics as an
 from app.services import intelligence, macro
-from app.services.market import _num, market_as_of, summary
+from app.services.market import _num, market_as_of, market_freshness, summary
 from app.services.series import cache
 
 SNAPSHOT = {
@@ -103,8 +103,11 @@ def dashboard(session: Session) -> dict:
     cal = macro.calendar(session, start=as_of, end=None, min_importance=2) if as_of else {"events": []}
     upcoming = [e for e in cal["events"] if e["status"] == "upcoming"][:8]
     ind_rows = {i["id"]: i for i in macro.list_indicators(session)}
+    fresh = market_freshness(session)
     return {
-        "as_of": as_of.isoformat() if as_of else None,
+        "as_of": fresh["as_of"].isoformat() if fresh["as_of"] else None,
+        "as_of_age_days": fresh["age_days"],
+        "as_of_stale": fresh["stale"],
         "snapshot": snapshot,
         "cross_asset": cross,
         "breadth": {"up": up, "down": down, "total": len(all_rows)},

@@ -7,7 +7,7 @@ from app.config import get_settings
 from app.db import get_session
 from app.ingestion.pipeline import refresh_real
 from app.services import coverage
-from app.services.market import market_as_of
+from app.services.market import market_freshness
 
 router = APIRouter(tags=["system"])
 
@@ -28,7 +28,7 @@ def meta(session: Session = Depends(get_session)):
     any_demo = any(s.is_demo and s.id in used for s in srcs)
     catalogue = coverage.catalogue()
     enabled = {c["source_id"] for c in catalogue if c["enabled"]}
-    as_of = market_as_of(session)
+    fresh = market_freshness(session)
     return {
         # demo: everything simulated; mixed: some series real; real: no simulated series in use
         "mode": "demo" if not real_in_use else ("mixed" if any_demo else "real"),
@@ -43,7 +43,10 @@ def meta(session: Session = Depends(get_session)):
         "provider_errors": [{"source_id": s.id, "name": s.name, "error": s.last_error} for s in srcs
                             if s.last_error and s.id in enabled],
         "coverage": catalogue,
-        "as_of": as_of.isoformat() if as_of else None,
+        # the date most prices are from, its age, and whether that is older than end-of-day data may be
+        "as_of": fresh["as_of"].isoformat() if fresh["as_of"] else None,
+        "as_of_age_days": fresh["age_days"],
+        "as_of_stale": fresh["stale"],
         "sources": [{"id": s.id, "name": s.name, "kind": s.kind, "is_demo": s.is_demo, "freshness": s.freshness,
                      "url": s.url, "license_note": s.license_note,
                      "last_success_at": s.last_success_at.isoformat() if s.last_success_at else None,

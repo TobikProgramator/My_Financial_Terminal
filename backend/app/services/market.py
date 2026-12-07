@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from datetime import date
 
 import numpy as np
@@ -97,9 +98,34 @@ def provenance(src: m.DataSource | None, as_of: date | None, today: date | None 
     }
 
 
+def freshness_of(series: Iterable[Series], srcs: dict[str, m.DataSource], today: date | None = None) -> dict:
+    """The date the market data is from, and whether that is older than end-of-day data may be.
+
+    The date is one that at least half the instruments' latest closes have reached (their lower median).
+    The newest close of any single series overstated it: one fresh exchange rate labelled a month of
+    unrefreshed prices as today's close. Sources that publish a few days late don't move it.
+    Simulated data is never stale: it is fixed by construction and labelled as simulated.
+    """
+    series = list(series)
+    lasts = sorted(s.last_date for s in series if s.last_date)
+    if not lasts:
+        return {"as_of": None, "age_days": None, "stale": False}
+    as_of = lasts[(len(lasts) - 1) // 2]
+    age = ((today or date.today()) - as_of).days
+    real = any(s.source_id in srcs and not srcs[s.source_id].is_demo for s in series)
+    return {"as_of": as_of, "age_days": age, "stale": real and age > STALE_AFTER_DAYS["eod"]}
+
+
+def market_freshness(session: Session) -> dict:
+    return freshness_of(cache.get_all(session).values(), sources(session))
+
+
 def market_as_of(session: Session) -> date | None:
-    all_series = cache.get_all(session)
-    lasts = [s.last_date for s in all_series.values() if s.last_date]
+    """The newest close of any series: the "now" that splits released from upcoming events.
+
+    Not a label for how current the prices are; that is ``market_freshness``.
+    """
+    lasts = [s.last_date for s in cache.get_all(session).values() if s.last_date]
     return max(lasts) if lasts else None
 
 

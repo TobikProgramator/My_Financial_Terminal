@@ -198,6 +198,9 @@ export interface Anomaly {
 
 export interface Dashboard {
   as_of: string | null;
+  /** Days since `as_of`, and whether that is older than end-of-day data may be. */
+  as_of_age_days?: number | null;
+  as_of_stale?: boolean;
   snapshot: Record<string, InstrumentSummary[]>;
   cross_asset: InstrumentSummary[];
   breadth: { up: number; down: number; total: number };
@@ -480,7 +483,10 @@ export interface Meta {
   provider_errors: { source_id: string; name: string; error: string }[];
   coverage: { source_id: string; name: string; enabled: boolean; setting: string; needs_key?: boolean; instruments: string[];
               indicators: string[] }[];
+  /** The date at least half the latest closes have reached, not the newest close of any one series. */
   as_of: string | null;
+  as_of_age_days?: number | null;
+  as_of_stale?: boolean;
   sources: { id: string; name: string; kind: string; is_demo: boolean; freshness: string; url: string | null;
              license_note: string | null; last_success_at: string | null; last_error: string | null;
              in_use: boolean }[];
