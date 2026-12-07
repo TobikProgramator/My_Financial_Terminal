@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { useDashboard } from "@/lib/hooks";
 import { fmtCompact, fmtLevel } from "@/lib/format";
@@ -43,24 +43,37 @@ export function isMoneyPrice(inst: QuoteLike): boolean {
 
 const CurrencyContext = createContext<CurrencyContextValue | null>(null);
 
+const DISPLAY_CURRENCIES: readonly string[] = ["CZK", "EUR", "USD"];
+
+function asDisplayCurrency(value: string | null | undefined): DisplayCurrency | null {
+  return value && DISPLAY_CURRENCIES.includes(value) ? (value as DisplayCurrency) : null;
+}
 
 export function CurrencyProvider({ children }: { children: ReactNode }) {
   const { preferences, updatePreferences, isAuthenticated } = useAuth();
   const { data: dashData } = useDashboard();
 
-  // Active currency priority: user preferences > localStorage > "USD"
-  const currency: DisplayCurrency = useMemo(() => {
-    if (preferences?.display_currency && ["CZK", "EUR", "USD"].includes(preferences.display_currency)) {
-      return preferences.display_currency;
-    }
-    const saved = storage.get<string>(KEYS.currency, "USD");
-    return (["CZK", "EUR", "USD"].includes(saved) ? saved : "USD") as DisplayCurrency;
-  }, [preferences?.display_currency]);
+  // Active currency priority: the choice just made > the account's saved preference > localStorage > "USD".
+  // The choice is held in state so a switch re-renders at once: writing localStorage alone re-renders nothing,
+  // and the account preference only changes once its request returns (never, for a guest).
+  const accountCurrency = asDisplayCurrency(preferences?.display_currency);
+  const [chosen, setChosen] = useState<DisplayCurrency | null>(null);
+  // When the account's preference changes (it saved, or another account signed in or out), it takes over again.
+  const [seenAccountCurrency, setSeenAccountCurrency] = useState(accountCurrency);
+  if (accountCurrency !== seenAccountCurrency) {
+    setSeenAccountCurrency(accountCurrency);
+    setChosen(null);
+  }
+  const currency: DisplayCurrency =
+    chosen ?? accountCurrency ?? asDisplayCurrency(storage.get<string>(KEYS.currency, "USD")) ?? "USD";
 
   const setCurrency = (c: DisplayCurrency) => {
+    setChosen(c);
     storage.set(KEYS.currency, c);
     if (isAuthenticated) {
-      updatePreferences({ display_currency: c });
+      updatePreferences({ display_currency: c }).catch(() => {
+        // the switch already shows; keep it for this visit even if saving it to the account failed
+      });
     }
   };
 
